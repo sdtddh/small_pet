@@ -229,12 +229,16 @@ final class PetStats: ObservableObject {
             return nil
         }
 
+        // 抽三次：成功 / 失敗 → 新服裝 / 零食 → 哪一件服裝（只從還沒拿到、也畫好了的服裝裡抽）。
         var reward: Reward?
         if Double.random(in: 0..<1) < dungeon.successChance(power: run.power) {
-            let pick = dungeon.loot.randomElement() ?? Dungeon.snack
-            if let outfit = outfits.first(where: { $0.id == pick }), !owns(pick) {
-                state.unlocked.append(pick)
-                reward = .outfit(id: pick, name: outfit.name)
+            let remaining = dungeon.loot.compactMap { id in
+                owns(id) ? nil : outfits.first { $0.id == id }
+            }
+            if !remaining.isEmpty, Double.random(in: 0..<1) < dungeon.outfitChance,
+               let outfit = remaining.randomElement() {
+                state.unlocked.append(outfit.id)
+                reward = .outfit(id: outfit.id, name: outfit.name)
             } else {
                 state.snacks += 1
                 reward = .snack

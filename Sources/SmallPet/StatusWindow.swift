@@ -270,8 +270,7 @@ struct StatusView: View {
                         Text("建議戰力 \(dungeon.recommendedPower)・\(Int(dungeon.minutes)) 分鐘")
                             .font(.callout)
                             .foregroundStyle(.secondary)
-                        Text("成功率 \(Int((dungeon.successChance(power: stats.power) * 100).rounded()))%")
-                            .font(.callout)
+                        outcomeLine(dungeon)
                         lootLine(dungeon)
                     }
                     Spacer()
@@ -288,7 +287,7 @@ struct StatusView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.08)))
             }
 
-            Text("成功可能拿到新服裝或零食；失敗什麼都沒有。「試打」只打 15 秒看看 boss，不算次數、不給戰利品。")
+            Text("成功可能拿到新服裝（不會重複）或零食；失敗什麼都沒有。「試打」只打 15 秒看看 boss，不算次數、不給戰利品。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)   // 一定要整段換行顯示，不要被截成「…」
@@ -346,7 +345,16 @@ struct StatusView: View {
             names
         }
         .font(.callout)
-            .help("成功時從這些服裝和零食裡抽一樣；抽到已經有的服裝就改給零食")
+            .help("成功後先抽新服裝或零食，抽到新服裝再從還沒拿到的服裝裡抽一件，不會重複")
+    }
+
+    // 成功率，以及成功後拿到新服裝的機率（服裝都拿到了就只會掉零食，不顯示）。
+    private func outcomeLine(_ dungeon: Dungeon) -> some View {
+        let success = Text("成功率 \(Int((dungeon.successChance(power: stats.power) * 100).rounded()))%")
+        let all = wardrobe.sprites.manifest.outfits
+        let left = dungeon.loot.contains { id in !stats.owns(id) && all.contains { $0.id == id } }
+        let chance = Text("・成功後新服裝 \(Int((dungeon.outfitChance * 100).rounded()))%").foregroundColor(.secondary)
+        return (left ? success + chance : success).font(.callout)
     }
 
     // MARK: 背包

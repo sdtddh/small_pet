@@ -1,7 +1,9 @@
 // Dungeon.swift —— 地下城的資料與規則。
 //
-// 她出門 minutes 分鐘，回來時依「戰鬥力 ÷ 建議戰鬥力」決定成功率。
-// 成功就從 loot 抽一樣：服裝或零食。抽到已經有的服裝（或還沒畫好的服裝）就改給零食。
+// 她出門 minutes 分鐘，回來時抽三次：
+//   1. 成功 / 失敗：依「戰鬥力 ÷ 建議戰鬥力」決定成功率（successChance）。
+//   2. 成功的話，新服裝 / 零食：新服裝的機率是 outfitChance；這個地下城的服裝都拿到了就一定是零食。
+//   3. 抽到新服裝的話，從還沒拿到的服裝裡平均抽一件（不會抽到已經有的）。
 import Foundation
 
 struct Dungeon: Identifiable {
@@ -9,21 +11,21 @@ struct Dungeon: Identifiable {
     let name: String
     let recommendedPower: Int
     let minutes: Double
-    let loot: [String]          // 服裝 id，或 Dungeon.snack
+    let loot: [String]          // 會掉的服裝 id
+    let outfitChance: Double    // 成功後拿到新服裝（而不是零食）的機率
     let bossName: String        // 冒險時她在桌面上砍的 boss（圖在 Resources/props/boss_<id>_*.png）
 
-    static let snack = "snack"
-
+    // outfitChance 沿用舊版「服裝格數 ÷ 總格數」的比例：第一次抽的機率不變，但拿越多不會越難拿到新的。
     static let all: [Dungeon] = [
         Dungeon(id: "meadow", name: "草原", recommendedPower: 15, minutes: 10,
-                loot: ["straw_hat", "balloon", "bell_collar", "lollipop", snack], bossName: "草原史萊姆王"),
+                loot: ["straw_hat", "balloon", "bell_collar", "lollipop"], outfitChance: 0.8, bossName: "草原史萊姆王"),
         Dungeon(id: "forest", name: "森林", recommendedPower: 40, minutes: 30,
-                loot: ["witch_hat", "cape", "goggles", "backpack", "umbrella", snack], bossName: "古樹樹精"),
+                loot: ["witch_hat", "cape", "goggles", "backpack", "umbrella"], outfitChance: 5.0 / 6, bossName: "古樹樹精"),
         Dungeon(id: "castle", name: "城堡", recommendedPower: 80, minutes: 60,
-                loot: ["crown", "ribbon", "wings", "sword", snack], bossName: "黑暗騎士"),
+                loot: ["crown", "ribbon", "wings", "sword"], outfitChance: 0.8, bossName: "黑暗騎士"),
         // 最高難度：成功也只有 1/4 機會掉 VIP 翅膀，其他是零食。
         Dungeon(id: "temple", name: "星空神殿", recommendedPower: 150, minutes: 120,
-                loot: ["vip_wings", snack, snack, snack], bossName: "星空神龍"),
+                loot: ["vip_wings"], outfitChance: 0.25, bossName: "星空神龍"),
     ]
 
     static func find(_ id: String) -> Dungeon? { all.first { $0.id == id } }
