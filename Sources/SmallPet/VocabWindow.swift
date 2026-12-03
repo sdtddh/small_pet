@@ -393,6 +393,8 @@ final class VocabWindowController {
         self.stats = stats
     }
 
+    var isVisible: Bool { window?.isVisible == true }
+
     func show(tab: VocabNav.Tab? = nil, above anchor: NSRect? = nil) {
         if let tab { nav.tab = tab }
         center.rebuildQueue()

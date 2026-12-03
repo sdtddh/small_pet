@@ -245,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             // 只換圖示不加字：選單列滿的時候（瀏海螢幕很常見），變寬的圖示會整個被 macOS 藏起來。
             let title = self.reminders.menuBarIcon ?? "🐾"
             if self.statusItem.button?.title != title { self.statusItem.button?.title = title }
-            self.pet.speech.quiet = self.reminders.focusing
+            self.updateStudyMode()
             if self.scenery.clock.window.isVisible { self.updateClockFace() }
         }
     }
@@ -411,38 +411,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if pet.canAct, !pet.isBusy { pet.perform(.jump) }
     }
 
-    private func handleVocabEvent(_ event: VocabCenter.StudyEvent) {
-        switch event {
-        case .again:
-            if !pet.concealed, pet.travel == .none {
-                pet.speech.say("study_again", chance: 0.7, force: true)
-            }
-        case .remembered(let rating, _, let reachedDailyGoal):
-            if reachedDailyGoal {
-                celebrateStudyGoal()
-            } else if !pet.concealed, pet.travel == .none {
-                let chance = rating == .easy ? 0.45 : 0.22
-                pet.speech.say("study_good", chance: chance, force: true)
-            }
-        case .goalReached:
-            celebrateStudyGoal()
+    // 背單字中（旁邊的單字卡或單字本開著）：她待在原地、不碎念，泡泡才不會擋住卡片。
+    // 這段時間要說的話（今日達標）先記著，收起來之後再說。
+    private var isStudying: Bool { vocabCard.isVisible || vocabWindow.isVisible }
+    private var pendingStudyLine: String?
+
+    private func updateStudyMode() {
+        let studying = isStudying
+        pet.staysPut = studying
+        pet.speech.quiet = reminders.focusing || studying
+        if !studying, let line = pendingStudyLine, !pet.concealed, pet.travel == .none {
+            pendingStudyLine = nil
+            pet.speech.sayText(line)
         }
     }
 
-    // 今日單字達標：領獎（每天一次）並讓她慶祝。
+    // 翻卡時不說話（泡泡會擋住卡片），只有達標時慶祝。
+    private func handleVocabEvent(_ event: VocabCenter.StudyEvent) {
+        switch event {
+        case .remembered(_, _, true), .goalReached:
+            celebrateStudyGoal()
+        case .again, .remembered:
+            break
+        }
+    }
+
+    // 今日單字達標：領獎（每天一次）並讓她原地跳舞慶祝；要說的話等收起單字卡再說。
     private func celebrateStudyGoal() {
+        let line: String?
         if let reward = stats.claimStudyGoalReward() {
-            if !pet.concealed, pet.travel == .none {
-                if let newLevel = reward.newLevel {
-                    pet.speech.sayText("今日單字達標！升到 Lv.\(newLevel) 了，拿到零食 ×1 ✨")
-                } else {
-                    pet.speech.sayText("今日單字達標！+\(reward.xp) XP & 零食 ×1 ✨")
-                }
-                if pet.canAct, !pet.isBusy { pet.interlude(.dance) }
+            if let newLevel = reward.newLevel {
+                line = "今日單字達標！升到 Lv.\(newLevel) 了，拿到零食 ×1 ✨"
+            } else {
+                line = "今日單字達標！+\(reward.xp) XP & 零食 ×1 ✨"
             }
-        } else if !pet.concealed, pet.travel == .none {
+        } else {
+            line = nil
+        }
+        guard !pet.concealed, pet.travel == .none else { return }
+        if pet.canAct, !pet.isBusy { pet.interlude(.dance, duration: 2.5) }
+        if isStudying {
+            if let line { pendingStudyLine = line }
+        } else if let line {
+            pet.speech.sayText(line)
+        } else {
             pet.speech.say("study_goal")
-            if pet.canAct, !pet.isBusy { pet.interlude(.dance, duration: 2.5) }
         }
     }
 
@@ -889,6 +902,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let dt = min(now - self.lastTick, 1.0 / 10.0)   // 避免卡頓後瞬移
                 self.lastTick = now
                 if !self.pet.concealed {   // 藏起來時暫停；冒險時間到了等顯示回來才回家
+                    self.updateStudyMode()
                     self.pet.tick(dt: dt)
                     if self.vocabCard.isVisible { self.vocabCard.follow(self.pet.window.frame) }
                     self.updateBoss()
