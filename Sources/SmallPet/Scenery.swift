@@ -6,7 +6,7 @@
 //   - 往上拉：打開這件家具的小工具（電腦桌是計算機，床是關閉螢幕，床頭櫃是系統資訊，時鐘是番茄鐘）；還沒有小工具的家具會彈一下
 // 選單的「家具與佈景」可以一起顯示 / 隱藏，也可以個別勾選要擺哪幾件。
 // ⌥F 是另一回事：把寵物和家具全部藏起來（見 AppDelegate.toggleEverything），勾選不會變。
-//   - 餐桌：餵食時盤子會放上胡蘿蔔，她自己走過來坐下吃；就算家具是隱藏的也會暫時出現，吃完再收起來。
+//   - 餐桌：餵食時盤子會隨機放上胡蘿蔔、蛋糕、義大利麵或烤魚，她自己走過來坐下吃；就算家具是隱藏的也會暫時出現，吃完再收起來。
 //   - 電腦桌、床：家具顯示時，她閒著會自己過去打電腦、上床睡覺。
 //     床分成兩層：床架、枕頭在她後面，她躺好後棉被（另一個視窗）蓋在她前面。
 //     床頭櫃：上面的儀表顯示 CPU 用量和記憶體壓力（見 SystemMonitor.swift），她不會去用。
@@ -26,7 +26,6 @@ final class Scenery {
     let gauge: SystemGauge
     let clock: Prop
     let clockFace: ClockFace
-    let bookshelf: Prop
     private let blanket: SceneryWindow
     // 上次檢查視窗前後順序的時間。問 orderedIndex 要跟系統的視窗伺服器整理一次全部視窗，很貴，
     // 每一幀都問會讓 SmallPet 和 WindowServer 一直吃 CPU；隔一小段時間檢查一次就夠了。
@@ -40,7 +39,7 @@ final class Scenery {
         lastOrderCheck = now
         return true
     }
-    var all: [Prop] { [dining, computer, bed, monitor, clock, bookshelf] }
+    var all: [Prop] { [dining, computer, bed, monitor, clock] }
 
     // 家具總開關（選單切換）。打開時只顯示有勾選的那幾件（Prop.enabled）。
     private(set) var pinned: Bool {
@@ -48,6 +47,17 @@ final class Scenery {
     }
 
     var mealInProgress: Bool { dining.inUse }
+
+    // 盤子上的菜：每次吃飯隨機挑一種。圖是產生器畫的 props/dining_meal（胡蘿蔔）和 dining_meal_<菜>。
+    enum Food: String, CaseIterable {
+        case carrot, cake, pasta, fish
+        var propName: String { self == .carrot ? "dining_meal" : "dining_meal_\(rawValue)" }
+    }
+
+    // 擺上這一餐的菜（在 use(dining) 之前呼叫）。
+    func serve(_ food: Food = Food.allCases.randomElement()!) {
+        dining.setActiveImage(sprites.prop(food.propName))
+    }
 
     // 被 ⌥F 藏起來了：不管勾選什麼都不顯示，選單改勾選要等顯示回來才看得到。
     private var concealed = false
@@ -71,8 +81,6 @@ final class Scenery {
         clock = Prop(sprites: sprites, title: "時鐘（番茄鐘）", name: ClockLook.current.propName, activeName: nil,
                      key: "scenery.clock.ground.x", defaultX: mid - 150)
         clockFace = ClockFace(on: clock.window)
-        bookshelf = Prop(sprites: sprites, title: "小書架（背單字）", name: "bookshelf", activeName: nil,
-                         key: "scenery.bookshelf.x", defaultX: mid + 80)
         blanket = SceneryWindow(image: sprites.prop("bed_front"))
         blanket.ignoresMouseEvents = true
         pinned = UserDefaults.standard.bool(forKey: "scenery.visible")
@@ -174,7 +182,7 @@ final class Prop {
     let title: String
     let window: SceneryWindow
     private var image: NSImage?
-    private let activeImage: NSImage?
+    private var activeImage: NSImage?
 
     // 她正在用（吃飯、打電腦、睡床）：換圖、不能拖、不能往下拉收起來（往上拉開小工具還是可以）。
     var inUse = false {
@@ -215,6 +223,13 @@ final class Prop {
         window.setFrameOrigin(NSPoint(x: (saved.map { CGFloat($0) } ?? defaultX) + inset, y: baseY(in: visible)))
         window.onMoved = { [inset] x in UserDefaults.standard.set(Double(x - inset), forKey: key) }
         clampToScreen()
+    }
+
+    // 換「使用中」的圖（餐桌每餐換不同的菜）。要在 use 之前換。
+    func setActiveImage(_ newImage: NSImage?) {
+        guard let newImage else { return }
+        activeImage = newImage
+        if inUse { window.setImage(newImage) }
     }
 
     // 換成另一張圖（時鐘換外觀用；這種家具沒有「使用中」的圖）。

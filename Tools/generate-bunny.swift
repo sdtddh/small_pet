@@ -2668,7 +2668,10 @@ let wood = hex(0xC8935A)
 let woodDark = hex(0x9C6B3C)
 
 // meal：true 時盤子上放著胡蘿蔔（餵食中），false 是空盤子。
-func drawDining(_ ctx: CGContext, meal: Bool) {
+// 盤子上的菜：每次吃飯隨機挑一種（App 端見 Scenery.Food）。
+enum DiningFood: String, CaseIterable { case carrot, cake, pasta, fish }
+
+func drawDining(_ ctx: CGContext, meal: Bool, food: DiningFood = .carrot) {
     // 小凳子：座面在她屁股下面（被裙子蓋住大半）
     for x in [CGFloat(40), CGFloat(57)] {
         shape(ctx, rounded(x, ground, 4, 10, 1.5), woodDark, lineWidth: 1.6)
@@ -2697,7 +2700,9 @@ func drawDining(_ ctx: CGContext, meal: Bool) {
     // 盤子（靠近她那一側）
     shape(ctx, ellipse(92, 33.5, 22, 5.5), hex(0xFFFFFF), lineWidth: 1.6)
     line(ctx, ellipse(92, 33.8, 14, 3), hex(0xD7E3EA), width: 1)
-    if meal {
+    if meal, food != .carrot {
+        drawFood(ctx, food)
+    } else if meal {
         // 兩根胡蘿蔔斜躺在盤子上
         for (c, rot) in [(CGPoint(x: 90, y: 36), CGFloat(0.25)), (CGPoint(x: 96, y: 35.5), CGFloat(-0.15))] {
             withState(ctx, { g in
@@ -2713,6 +2718,53 @@ func drawDining(_ ctx: CGContext, meal: Bool) {
     shape(ctx, rounded(112, 32, 7, 8, 2), hex(0x7FC8E8), lineWidth: 1.6)
 }
 
+
+// 盤子中心在 (92, 33.5)，畫布只到 y = 44，菜要矮一點才不會被切掉。
+func drawFood(_ ctx: CGContext, _ food: DiningFood) {
+    switch food {
+    case .carrot:
+        break
+    case .cake:
+        // 一小塊草莓蛋糕：海綿、中間一層果醬、上面奶油和草莓
+        shape(ctx, rounded(85, 34, 14, 5.2, 1.2), hex(0xF6D79B), lineWidth: 1.3)
+        line(ctx, segment(CGPoint(x: 86, y: 36.4), CGPoint(x: 98, y: 36.4)), hex(0xE8737E), width: 1.2)
+        shape(ctx, rounded(84.4, 38.6, 15.2, 2.4, 1.2), hex(0xFFFBF4), lineWidth: 1.2)
+        shape(ctx, ellipse(92, 41.6, 3.8, 3.2), hex(0xE8494F), lineWidth: 1)
+        shape(ctx, ellipse(92, 43.2, 1.8, 0.9), hex(0x5DB85A), stroke: false)
+    case .pasta:
+        // 一盤番茄義大利麵：麵條堆成小山，上面淋醬、放一片羅勒
+        shape(ctx, ellipse(92, 36.6, 17, 5.6), hex(0xF3D27A), lineWidth: 1.3)
+        for (y, from, to) in [(CGFloat(35.2), CGFloat(85), CGFloat(99)), (36.8, 86.5, 97.5), (38.3, 88, 96)] {
+            let wave = CGMutablePath()
+            wave.move(to: CGPoint(x: from, y: y))
+            var x = from
+            var up = true
+            while x < to {
+                wave.addQuadCurve(to: CGPoint(x: min(x + 3, to), y: y), control: CGPoint(x: x + 1.5, y: y + (up ? 1.1 : -1.1)))
+                x += 3
+                up.toggle()
+            }
+            line(ctx, wave, hex(0xD9A93F), width: 0.8)
+        }
+        shape(ctx, ellipse(92.5, 38.6, 8, 3.2), hex(0xD9463B), lineWidth: 1)
+        shape(ctx, ellipse(94.2, 40.1, 3, 1.6), hex(0x4FA84A), lineWidth: 0.8)
+    case .fish:
+        // 一條烤魚：頭朝她那邊（左），魚尾在右，旁邊一片檸檬
+        let tail = polygon([CGPoint(x: 97.5, y: 36.5), CGPoint(x: 102, y: 39.6), CGPoint(x: 102, y: 33.4)])
+        shape(ctx, tail, hex(0xE7A65A), lineWidth: 1.2)
+        shape(ctx, ellipse(91, 36.6, 14.5, 5.6), hex(0xF0B86A), lineWidth: 1.3)
+        for x in [CGFloat(89), 92.5, 96] {
+            line(ctx, segment(CGPoint(x: x - 1, y: 34.8), CGPoint(x: x + 1, y: 38.4)), hex(0x9C5A2A, 0.8), width: 0.9)
+        }
+        shape(ctx, ellipse(86, 37.3, 1.9, 1.9), hex(0xFFFFFF), lineWidth: 0.6)
+        shape(ctx, ellipse(86, 37.3, 0.8, 0.8), outline, stroke: false)
+        let lemon = CGMutablePath()
+        lemon.move(to: CGPoint(x: 99, y: 34))
+        lemon.addArc(center: CGPoint(x: 101.5, y: 34), radius: 2.5, startAngle: .pi, endAngle: 0, clockwise: false)
+        lemon.closeSubpath()
+        shape(ctx, lemon, hex(0xF7E15A), lineWidth: 0.9)
+    }
+}
 
 // MARK: - 電腦桌佈景（獨立道具圖）
 
@@ -3669,89 +3721,15 @@ func drawPumpkin(_ ctx: CGContext) {
     drawClockTicks(ctx, CGPoint(x: 32, y: 24))
 }
 
-// MARK: - 小書架（背單字）
-//
-// bookshelf.png：雙層木頭小書架，擺滿彩色書本與一疊單字閃卡，頂上有一株小嫩芽。
-// 左右拖移動、往下拉收起來、往上拉打開「單字本」視窗；把寵物拖上去放手會在旁邊開始翻卡背單字。
-let bookshelfWidth: CGFloat = 68, bookshelfHeight: CGFloat = 92
-
-func drawBookshelf(_ ctx: CGContext) {
-    let woodInside = hex(0x7A512D)
-    let cream = hex(0xFFF8E8)
-    let leaf = hex(0x6CC46A), leafDark = hex(0x4E9E4F)
-
-    // 櫃腳（貼齊 ground）
-    for x in [CGFloat(11), 52] {
-        shape(ctx, rounded(x, ground, 5, 8, 1.5), woodDark, lineWidth: 1.6)
-    }
-    // 木頭外框與頂板
-    shape(ctx, rounded(6, 10, 56, 66, 5), wood, lineWidth: 1.9)
-    shape(ctx, rounded(4, 73, 60, 5.5, 2.2), woodDark, lineWidth: 1.7)
-
-    // 上下兩層書格內凹背景
-    shape(ctx, rounded(10, 44, 48, 25, 2.5), woodInside, lineWidth: 1.5)
-    shape(ctx, rounded(10, 14, 48, 25, 2.5), woodInside, lineWidth: 1.5)
-    // 中間層板
-    shape(ctx, rounded(8, 40, 52, 4.5, 1.5), woodDark, lineWidth: 1.5)
-
-    // 上層書本（紅、藍、黃直立，綠色微斜靠著）
-    let topBooks: [(x: CGFloat, h: CGFloat, w: CGFloat, c: CGColor, band: CGColor)] = [
-        (12.5, 20, 7.5, hex(0xE8604C), cream),
-        (21.0, 22, 8.5, hex(0x5BA4E5), hex(0xFFF3B0)),
-        (30.5, 18.5, 7.0, hex(0xF2C14E), hex(0x9C6B3C)),
-    ]
-    for b in topBooks {
-        shape(ctx, rounded(b.x, 44.5, b.w, b.h, 1.6), b.c, lineWidth: 1.5)
-        line(ctx, segment(CGPoint(x: b.x + 1.5, y: 44.5 + b.h - 4),
-                          CGPoint(x: b.x + b.w - 1.5, y: 44.5 + b.h - 4)), b.band, width: 1.2)
-    }
-    withState(ctx, {
-        $0.translateBy(x: 44, y: 44.5)
-        $0.rotate(by: 0.20)
-    }) {
-        shape(ctx, rounded(0, 0, 7.5, 20.5, 1.6), hex(0x7CC47F), lineWidth: 1.5)
-        line(ctx, segment(CGPoint(x: 1.5, y: 16), CGPoint(x: 6, y: 16)), cream, width: 1.2)
-    }
-
-    // 下層書本（紫、橘）＋ 右側一疊白色單字閃卡與紅書籤
-    shape(ctx, rounded(12.5, 14.5, 9, 21, 1.6), hex(0xA582D9), lineWidth: 1.5)
-    line(ctx, segment(CGPoint(x: 14, y: 31), CGPoint(x: 20, y: 31)), cream, width: 1.2)
-    shape(ctx, rounded(22.5, 14.5, 7.5, 19, 1.6), hex(0xF59A3A), lineWidth: 1.5)
-
-    // 單字卡疊（兩層卡片感）
-    shape(ctx, rounded(34, 14.5, 21, 6, 1.5), hex(0xEFE4CE), lineWidth: 1.4)
-    shape(ctx, rounded(33, 19, 21, 6.5, 1.5), cream, lineWidth: 1.4)
-    line(ctx, segment(CGPoint(x: 37, y: 22.3), CGPoint(x: 49, y: 22.3)), outline, width: 1.1)
-    // 小紅書籤垂下來
-    shape(ctx, rounded(48, 16.5, 3.2, 5, 0.8), hex(0xE0383A), lineWidth: 1.1)
-
-    // 櫃頂：一本平放的小單字本 + 冒出來的小嫩芽
-    shape(ctx, rounded(13, 78.5, 20, 5, 1.5), hex(0x5BA4E5), lineWidth: 1.4)
-    shape(ctx, rounded(14.5, 79.7, 17, 2.6, 1.0), cream, stroke: false)
-    let sproutStem = CGMutablePath()
-    sproutStem.move(to: CGPoint(x: 49, y: 78.5))
-    sproutStem.addQuadCurve(to: CGPoint(x: 50, y: 85), control: CGPoint(x: 48.5, y: 82))
-    line(ctx, sproutStem, outline, width: 2.2)
-    line(ctx, sproutStem, leafDark, width: 1.2)
-    let leftLeaf = CGMutablePath()
-    leftLeaf.move(to: CGPoint(x: 49.8, y: 84))
-    leftLeaf.addQuadCurve(to: CGPoint(x: 43.5, y: 87.5), control: CGPoint(x: 45, y: 88.5))
-    leftLeaf.addQuadCurve(to: CGPoint(x: 49.8, y: 84), control: CGPoint(x: 47, y: 83))
-    shape(ctx, leftLeaf, leaf, lineWidth: 1.3)
-    let rightLeaf = CGMutablePath()
-    rightLeaf.move(to: CGPoint(x: 50.2, y: 84.5))
-    rightLeaf.addQuadCurve(to: CGPoint(x: 56.5, y: 88), control: CGPoint(x: 55, y: 89))
-    rightLeaf.addQuadCurve(to: CGPoint(x: 50.2, y: 84.5), control: CGPoint(x: 53.5, y: 83.5))
-    shape(ctx, rightLeaf, leaf, lineWidth: 1.3)
-}
-
 if previewFrames == nil {
 try write(renderPNG(width: tomatoClockWidth, height: tomatoClockHeight, offset: 0) { drawTomatoClock($0) }, "props/clock_tomato.png")
 try write(renderPNG(width: pumpkinClockWidth, height: pumpkinClockHeight, offset: 0) { drawPumpkinClock($0) }, "props/clock_pumpkin.png")
-try write(renderPNG(width: bookshelfWidth, height: bookshelfHeight, offset: 0) { drawBookshelf($0) }, "props/bookshelf.png")
 try write(renderPNG(height: canopyHeight, offset: 0) { drawCanopy($0) }, "props/parachute.png")
 try write(renderPNG(width: diningWidth - seatTrim, height: diningHeight, offset: offsetX - seatTrim) { drawDining($0, meal: false) }, "props/dining.png")
 try write(renderPNG(width: diningWidth - seatTrim, height: diningHeight, offset: offsetX - seatTrim) { drawDining($0, meal: true) }, "props/dining_meal.png")
+for food in DiningFood.allCases where food != .carrot {
+    try write(renderPNG(width: diningWidth - seatTrim, height: diningHeight, offset: offsetX - seatTrim) { drawDining($0, meal: true, food: food) }, "props/dining_meal_\(food.rawValue).png")
+}
 try write(renderPNG(width: computerWidth - seatTrim, height: computerHeight, offset: offsetX - seatTrim) { drawComputer($0, on: false) }, "props/computer.png")
 try write(renderPNG(width: computerWidth - seatTrim, height: computerHeight, offset: offsetX - seatTrim) { drawComputer($0, on: true) }, "props/computer_on.png")
 for (part, name) in [(BedPart.empty, "bed"), (.back, "bed_back"), (.front, "bed_front")] {

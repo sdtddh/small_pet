@@ -100,16 +100,6 @@ final class Pet {
     // 自動換動作時，碎念的機率。
     var chatterChance = 0.3
 
-    // 背單字中：她待在原地陪你（只發呆、坐著），不出門、不走來走去，單字卡才不會跟著跑。
-    // 開始的時候正在走路的話就停下來。
-    var staysPut = false {
-        didSet {
-            guard staysPut, !oldValue, travel == .none, !isDragging, onGround else { return }
-            if walkTarget != nil || (autoMode && (action == .walk || action == .run)) {
-                setAction(.idle)
-            }
-        }
-    }
 
     // 跟著你打字 / 點擊：按了幾次（決定跳舞、打電腦顯示哪一格）、最後一次按的時間。
     private var inputCount = 0
@@ -329,10 +319,6 @@ final class Pet {
 
     // 自動模式：依權重隨機挑下一個動作（不重複上一個）。
     private func pickNextAction() {
-        if staysPut {
-            setAction(action == .idle ? .sit : .idle)
-            return
-        }
         if let onOuting, Double.random(in: 0..<1) < outingChance, onOuting() { return }
         let candidates = PetAction.selectable.filter { $0 != action }
         let total = candidates.reduce(0) { $0 + $1.autoWeight }
