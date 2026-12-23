@@ -448,19 +448,32 @@ final class SceneryWindow: NSWindow {
 // 而且不需要「輔助使用」權限（用 NSEvent 監聽全域按鍵就需要）。
 @MainActor
 enum HotKey {
-    private static var handler: (() -> Void)?
-    private static var ref: EventHotKeyRef?
+    private static var handlers: [UInt32: () -> Void] = [:]
+    private static var refs: [EventHotKeyRef?] = []
 
-    // 註冊 ⌥F。
-    static func register(_ action: @escaping () -> Void) {
-        handler = action
+    // 註冊 ⌥ + 某個鍵（keyCode 用 kVK_ANSI_… 常數）。
+    static func register(option keyCode: Int, _ action: @escaping () -> Void) {
+        if handlers.isEmpty { installHandler() }
+        let id = UInt32(handlers.count + 1)
+        handlers[id] = action
+        var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(UInt32(keyCode), UInt32(optionKey),
+                                         EventHotKeyID(signature: OSType(0x534D_5054), id: id),   // 'SMPT'
+                                         GetApplicationEventTarget(), 0, &ref)
+        if status != noErr { NSLog("快捷鍵註冊失敗（keyCode \(keyCode)）：\(status)") }
+        refs.append(ref)
+    }
+
+    private static func installHandler() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var id = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                              nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
+            let pressed = id.id
             // Carbon 在主執行緒呼叫這個 C 函式，不能捕捉變數，所以透過 static 找到要做的事。
-            MainActor.assumeIsolated { HotKey.handler?() }
+            MainActor.assumeIsolated { HotKey.handlers[pressed]?() }
             return noErr
         }, 1, &spec, nil, nil)
-        let id = EventHotKeyID(signature: OSType(0x534D_5054), id: 1)   // 'SMPT'
-        RegisterEventHotKey(UInt32(kVK_ANSI_F), UInt32(optionKey), id, GetApplicationEventTarget(), 0, &ref)
     }
 }

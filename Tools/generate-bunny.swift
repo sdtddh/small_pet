@@ -108,6 +108,9 @@ let white = hex(0xFFFFFF)
 
 enum Eyes { case open, closed, happy, wide }
 
+// 拖檔案餵她時手上拿的東西：丟檔案是文件、丟資料夾是資料夾。
+enum FileFood: String, CaseIterable { case paper, folder }
+
 struct Pose {
     var bodyX: CGFloat = 0          // 上半身（身體+頭）整體左右位移（躺在床上時用）
     var bodyY: CGFloat = 0          // 上半身（身體+頭）整體上下位移
@@ -132,6 +135,7 @@ struct Pose {
     var armBackReach: CGFloat = 0   // 近的那隻手（畫面左邊）多伸長多少：打電腦時要伸過身體前面碰到鍵盤
     var armFrontReach: CGFloat = 0  // 遠的那隻手多伸長多少
     var carrot = false              // 前手拿著胡蘿蔔，尖端朝嘴巴（吃東西用）
+    var fileFood: FileFood?         // carrot 時改拿這個（拖檔案餵她用）
     var wateringCan = false         // 前手提著澆水壺（幫南瓜鐘澆水用）
     var pour: CGFloat = 0           // 澆水壺往前傾的角度（弧度，負值壺嘴朝下）
     var drip = 0                    // 水滴落下的進度（第幾格）
@@ -345,7 +349,12 @@ func drawBody(_ ctx: CGContext, _ p: Pose, _ parts: Set<BodyPart> = allParts) {
 
     if parts.contains(.top) {
         // 胡蘿蔔在臉前面、手的後面，看起來像握在手裡
-        if p.carrot { withState(ctx, upper(p)) { drawCarrot(ctx, at: hand(shoulderFront, p.armFront, reach: p.armFrontReach)) } }
+        if p.carrot {
+            withState(ctx, upper(p)) {
+                let h = hand(shoulderFront, p.armFront, reach: p.armFrontReach)
+                if let food = p.fileFood { drawFileFood(ctx, food, at: h, chewing: !p.mouthOpen) } else { drawCarrot(ctx, at: h) }
+            }
+        }
         // 澆水壺也在手的後面，手剛好握在提把上
         if p.wateringCan { withState(ctx, upper(p)) { drawWateringCan(ctx, p) } }
 
@@ -491,6 +500,51 @@ func drawCarrot(_ ctx: CGContext, at h: CGPoint) {
         let w = half * (1 - k) * 0.9
         line(ctx, segment(CGPoint(x: c.x + d.x * w, y: c.y + d.y * w), CGPoint(x: c.x + d.x * w * 0.1, y: c.y + d.y * w * 0.1)),
              hex(0xC9712A), width: 1.1)
+    }
+}
+
+// 文件 / 資料夾：握在手上，靠嘴巴那一側被咬掉兩口；嚼的時候嘴邊掉碎屑。
+func drawFileFood(_ ctx: CGContext, _ food: FileFood, at h: CGPoint, chewing: Bool) {
+    // 先畫 body，再從左緣挖掉兩個圓，沿著缺口補上外框
+    func bitten(_ x: CGFloat, _ y: CGFloat, _ body: () -> Void) {
+        let bites = [ellipse(x, y + 3.2, 6.4, 6.4), ellipse(x + 0.6, y - 2.2, 6, 6)]
+        ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+        body()
+        ctx.setBlendMode(.destinationOut)
+        for bite in bites { shape(ctx, bite, white, stroke: false) }
+        ctx.setBlendMode(.sourceAtop)
+        for bite in bites { line(ctx, bite, outline, width: 2.6) }
+        ctx.endTransparencyLayer()
+    }
+    let paperWhite = hex(0xFFFFFF)
+    withState(ctx, { c in
+        c.translateBy(x: h.x - 5, y: h.y + 2)
+        c.rotate(by: food == .paper ? 0.16 : 0.12)
+        c.scaleBy(x: 0.9, y: 0.9)
+    }) {
+        switch food {
+        case .paper:
+            bitten(-9, 3) {
+                shape(ctx, polygon([CGPoint(x: -9, y: -10), CGPoint(x: 8, y: -10), CGPoint(x: 8, y: 7), CGPoint(x: 3, y: 12), CGPoint(x: -9, y: 12)]),
+                      paperWhite, lineWidth: 1.7)
+                shape(ctx, polygon([CGPoint(x: 3, y: 12), CGPoint(x: 3, y: 7), CGPoint(x: 8, y: 7)]), hex(0xBFD9EE), lineWidth: 1.2)
+                for (y, w) in [(3.5, 10), (0, 11), (-3.5, 11), (-7, 7)] as [(CGFloat, CGFloat)] {
+                    line(ctx, segment(CGPoint(x: 6 - w, y: y), CGPoint(x: 5.5, y: y)), hex(0x6FA6DC), width: 1.3)
+                }
+            }
+        case .folder:
+            bitten(-11, 2) {
+                shape(ctx, polygon([CGPoint(x: -11, y: -8), CGPoint(x: -11, y: 9.5), CGPoint(x: -3, y: 9.5), CGPoint(x: -1, y: 7),
+                                    CGPoint(x: 10, y: 7), CGPoint(x: 10, y: -8)]), hex(0x4BA3E3), lineWidth: 1.7)
+                shape(ctx, rounded(-8.5, 0, 16, 8.5, 0.8), paperWhite, lineWidth: 1.1)
+                shape(ctx, rounded(-11, -8, 21, 12.5, 1.8), hex(0x7CC6F5), lineWidth: 1.7)
+            }
+        }
+    }
+    guard chewing else { return }
+    let crumb = food == .paper ? paperWhite : hex(0x7CC6F5)
+    for (x, y, s) in [(-17, -3, 2.6), (-13.5, -6.5, 2.2), (-19.5, -7.5, 1.9)] as [(CGFloat, CGFloat, CGFloat)] {
+        shape(ctx, rounded(h.x + x, h.y + y, s, s, 0.4), crumb, lineWidth: 0.8)
     }
 }
 
@@ -3260,8 +3314,237 @@ func drawStarDragon(_ ctx: CGContext, frame: Int, hit: Bool) {
     }
 }
 
+// 火山：炎凰——展開火焰翅膀的鳳凰，尾羽和頭冠都在燒，腳下是裂開的熔岩。
+func drawPhoenix(_ ctx: CGContext, frame: Int, hit: Bool) {
+    let red = hex(0xD8402E), orange = hex(0xF58A2E), yellow = hex(0xFFD75A), dark = hex(0x8E2430)
+    let flap: CGFloat = hit ? -8 : (frame == 0 ? 0 : 6)
+    // 熔岩地面
+    shape(ctx, ellipse(80, 8, 104, 12), hex(0x3A2430), lineWidth: 1.6)
+    for (x0, x1) in [(CGFloat(42), CGFloat(66)), (76, 98), (104, 122)] { line(ctx, segment(pt(x0, 8), pt(x1, 9)), orange, width: 2.4) }
+    // 尾羽
+    for (tip, w, c) in [(pt(142, 20), 16, dark), (pt(146, 40), 15, red), (pt(132, 10), 13, orange)] as [(CGPoint, CGFloat, CGColor)] {
+        shape(ctx, petal(pt(92, 44), tip, width: w), c, lineWidth: 1.8)
+    }
+    // 翅膀：三層火焰羽毛，往上張開
+    for side in [CGFloat(1), -1] {
+        let root = pt(80 + side * 24, 58)
+        for (dx, dy, w, c) in [(54, 30, 20, dark), (52, 48, 19, red), (42, 60, 18, orange), (28, 62, 14, yellow)] as [(CGFloat, CGFloat, CGFloat, CGColor)] {
+            shape(ctx, petal(root, pt(min(max(root.x + side * dx, 5), 145), min(root.y + dy + flap, 126)), width: w), c, lineWidth: 1.8)
+        }
+    }
+    // 腳爪
+    for x in [CGFloat(70), 90] {
+        line(ctx, segment(pt(x, 30), pt(x, 14)), outline, width: 7)
+        line(ctx, segment(pt(x, 30), pt(x, 14)), yellow, width: 4)
+        for dx in [CGFloat(-7), 0, 7] { line(ctx, segment(pt(x, 14), pt(x + dx, 10)), outline, width: 4) }
+    }
+    // 身體
+    let body = ellipse(80, 48, 52, 50)
+    gradientFill(ctx, body, [red, orange, yellow], from: pt(80, 74), to: pt(80, 24))
+    line(ctx, body, outline, width: 2.4)
+    for (x, y) in [(66, 44), (80, 40), (94, 44), (73, 34), (87, 34)] as [(CGFloat, CGFloat)] { line(ctx, quad(pt(x - 5, y), pt(x + 5, y), pt(x, y - 6)), red, width: 1.8) }
+    // 頭（朝左）和燃燒的頭冠
+    for (tip, w, c) in [(pt(94, 124), 13, red), (pt(80, 127), 13, orange), (pt(68, 121), 10, yellow)] as [(CGPoint, CGFloat, CGColor)] {
+        shape(ctx, petal(pt(76, 92), tip, width: w), c, lineWidth: 1.7)
+    }
+    shape(ctx, ellipse(74, 86, 42, 38), red)
+    shape(ctx, polygon([pt(58, 86), pt(58, 70), pt(32, 68)]), hex(0xFFF0B8), lineWidth: 1.8)
+    bossEye(ctx, pt(66, 91), size: 6, hit: hit, left: true)
+    bossEye(ctx, pt(85, 91), size: 6, hit: hit, left: false)
+    // 飄起來的火星
+    for k in 0..<7 {
+        let n = frame * 17 + k * 4 + (hit ? 80 : 0)
+        shape(ctx, ellipse(12 + 128 * noise(n), 18 + 100 * noise(n + 1), 4, 4), k % 2 == 0 ? yellow : orange, stroke: false)
+    }
+    if hit { hitBurst(ctx, at: pt(44, 54)) }
+}
+
 let bosses: [(id: String, draw: (CGContext, Int, Bool) -> Void)] = [
     ("meadow", drawSlimeKing), ("forest", drawTreant), ("castle", drawDarkKnight), ("temple", drawStarDragon),
+    ("volcano", drawPhoenix),
+]
+
+// MARK: - 坐騎（獨立道具圖）
+//
+// 每個地下城一隻，王的 Q 版，面向右邊（跟她一樣）。分兩張疊起來：back 在她後面，front（鞍、翅膀）蓋住她的腳。
+// 每張是一列 6 格：0、1 站著呼吸，2～5 走路。身體上下晃多少（mountPoses 的 bob）、她坐多高（seat），
+// 要跟 App 的 Mount.swift 一致。
+let mountWidth: CGFloat = 176, mountHeight: CGFloat = 116
+struct MountPose { let bob: CGFloat; let swing: CGFloat }
+let mountPoses = [MountPose(bob: 0, swing: 0), MountPose(bob: -1, swing: 0),
+                  MountPose(bob: 2, swing: 0), MountPose(bob: 0, swing: 1), MountPose(bob: 2, swing: 0), MountPose(bob: 0, swing: -1)]
+var mountPose = mountPoses[0]
+
+func slimeMount(_ ctx: CGContext, _ draw: () -> Void) {
+    let k = 1 + mountPose.bob / 34   // 座位高度剛好跟著 bob 上下
+    withState(ctx, { g in
+        g.translateBy(x: 88, y: 4 - mountPose.bob)
+        g.scaleBy(x: 2 - k, y: k)
+        g.translateBy(x: -88, y: -4)
+    }, draw)
+}
+func drawSlimeMountBody(_ c: CGContext) {
+    let b = CGMutablePath()
+    b.move(to: pt(26, 14))
+    b.addCurve(to: pt(88, 63), control1: pt(20, 46), control2: pt(50, 63))
+    b.addCurve(to: pt(152, 14), control1: pt(128, 63), control2: pt(160, 48))
+    b.addQuadCurve(to: pt(26, 14), control: pt(88, -4))
+    b.closeSubpath()
+    mountGradient(c, b, [hex(0xB9F5A0), hex(0x6FD467), hex(0x47AE4C)], pt(88, 64), pt(88, 5))
+}
+func mountEye(_ ctx: CGContext, _ x: CGFloat, _ y: CGFloat, _ iris: UInt32, _ s: CGFloat = 1) {
+    shape(ctx, ellipse(x, y, 7.5 * s, 9.5 * s), outline, stroke: false)
+    shape(ctx, ellipse(x, y - 1.6 * s, 5 * s, 4.8 * s), hex(iris), stroke: false)
+    shape(ctx, ellipse(x + 1.3 * s, y + 2.2 * s, 2.8 * s, 2.8 * s), white, stroke: false)
+    shape(ctx, ellipse(x - 1.4 * s, y - 2.4 * s, 1.4 * s, 1.4 * s), white, stroke: false)
+}
+func mountBlush(_ ctx: CGContext, _ x: CGFloat, _ y: CGFloat) { shape(ctx, ellipse(x, y, 6.5, 3.8), hex(0xF58A9A, 0.7), stroke: false) }
+func mountSmile(_ ctx: CGContext, _ x: CGFloat, _ y: CGFloat) {
+    line(ctx, quad(pt(x - 3.4, y + 1), pt(x, y + 1), pt(x - 1.7, y - 2.2)), outline, width: 1.6); line(ctx, quad(pt(x, y + 1), pt(x + 3.4, y + 1), pt(x + 1.7, y - 2.2)), outline, width: 1.6)
+}
+func mountShadow(_ ctx: CGContext, _ x: CGFloat, _ w: CGFloat) {
+    withState(ctx, { $0.translateBy(x: 0, y: -mountPose.bob) }) { shape(ctx, ellipse(x, 5, w, 7), hex(0, 0.13), stroke: false) }
+}
+func mountGradient(_ ctx: CGContext, _ p: CGPath, _ c: [CGColor], _ a: CGPoint, _ b: CGPoint) { gradientFill(ctx, p, c, from: a, to: b); line(ctx, p, outline, width: 2.2) }
+// 腳留在地上（抵銷身體的上下晃），走路時以腳跟身體的接點為軸前後擺；phase 是這隻腳往前還是往後。
+func mountLeg(_ ctx: CGContext, _ x: CGFloat, _ c: CGColor, _ foot: CGColor, h: CGFloat = 22, phase: CGFloat = 1) {
+    withState(ctx, { g in
+        g.translateBy(x: x, y: 5 + h - mountPose.bob)
+        g.rotate(by: mountPose.swing * phase * 0.3)
+        g.translateBy(x: -x, y: -5 - h)
+    }) {
+        shape(ctx, rounded(x - 7, 5, 14, h + 3, 5.5), c)
+        shape(ctx, rounded(x - 7.5, 4.5, 15.5, 7.5, 3.6), foot, lineWidth: 1.8)
+    }
+}
+struct MountArt { let id: String; let name: String; let seat: CGFloat; let back: (CGContext) -> Void; let front: (CGContext) -> Void }
+
+let mounts: [MountArt] = [
+  // 史萊姆沒有腳：用整隻壓扁 / 拉長代替走路。她坐在凹下去的地方，前緣蓋住腳。
+  MountArt(id: "meadow", name: "噗噗史萊姆", seat: 34, back: { c in
+    mountShadow(c, 88, 128)
+    slimeMount(c) {
+      for (dx, dy) in [(-13, 9), (-15, 1), (-9, 15)] as [(CGFloat, CGFloat)] { shape(c, petal(pt(36, 32), pt(36 + dx, 32 + dy), width: 6), hex(0x3E9C43), lineWidth: 1.6) }
+      drawSlimeMountBody(c)
+    }
+  }, front: { c in
+    slimeMount(c) {
+      let region = CGMutablePath()
+      region.move(to: pt(0, 38)); region.addLine(to: pt(32, 38)); region.addQuadCurve(to: pt(100, 40), control: pt(66, 27))
+      region.addLine(to: pt(176, 40)); region.addLine(to: pt(176, -4)); region.addLine(to: pt(0, -4)); region.closeSubpath()
+      clipped(c, to: region) { drawSlimeMountBody(c) }
+      line(c, quad(pt(33, 37.6), pt(98, 39.5), pt(66, 27)), hex(0x2F7F3A), width: 2)
+      shape(c, ellipse(48, 23, 13, 6), hex(0xFFFFFF, 0.45), stroke: false); shape(c, ellipse(136, 50, 10, 6), hex(0xFFFFFF, 0.6), stroke: false)
+      mountEye(c, 116, 33, 0x2E8B4A, 1.1); mountEye(c, 138, 33, 0x2E8B4A, 1.1); mountBlush(c, 107, 25); mountBlush(c, 147, 25); mountSmile(c, 127, 25)
+      withState(c, { $0.translateBy(x: 124, y: 57); $0.rotate(by: -0.12) }) {
+        shape(c, polygon([pt(-11, 0), pt(11, 0), pt(13, 13), pt(6, 7), pt(0, 16), pt(-6, 7), pt(-13, 13)]), hex(0xF7C948), lineWidth: 2)
+        shape(c, ellipse(0, 5, 4.4, 4.4), hex(0xE0383A), lineWidth: 1)
+      }
+    }
+  }),
+  MountArt(id: "forest", name: "小樹鹿", seat: 48, back: { c in
+    let bark = hex(0xA9754C), dark = hex(0x7A4F31)
+    mountShadow(c, 84, 112); mountLeg(c, 52, dark, hex(0x5E3B26), phase: -1); mountLeg(c, 104, dark, hex(0x5E3B26))
+    for (a, b) in [(pt(34, 42), pt(18, 54)), (pt(34, 42), pt(16, 42)), (pt(34, 44), pt(26, 60))] { shape(c, petal(a, b, width: 9), hex(0x5DB85A), lineWidth: 1.7) }
+    shape(c, rounded(32, 21, 90, 34, 17), bark)
+    line(c, quad(pt(44, 28), pt(84, 27), pt(62, 24)), dark, width: 1.7); line(c, quad(pt(92, 33), pt(112, 31), pt(100, 28)), dark, width: 1.7)
+    mountLeg(c, 42, bark, dark); mountLeg(c, 94, bark, dark, phase: -1)
+    // 鹿角樹枝
+    for (x, s) in [(124, -1), (142, 1)] as [(CGFloat, CGFloat)] {
+      let p = CGMutablePath(); p.move(to: pt(x, 72)); p.addQuadCurve(to: pt(x + 9 * s, 98), control: pt(x + 1 * s, 86)); p.move(to: pt(x + 2 * s, 84)); p.addLine(to: pt(x - 5 * s, 93)); p.move(to: pt(x + 5 * s, 89)); p.addLine(to: pt(x + 14 * s, 90))
+      line(c, p, outline, width: 6.4); line(c, p, dark, width: 3.4)
+      for (dx, dy) in [(9, 100), (-6, 95), (15, 91)] as [(CGFloat, CGFloat)] { shape(c, ellipse(x + dx * s, dy, 11, 9), hex(0x6CC46A), lineWidth: 1.6) }
+    }
+    shape(c, petal(pt(116, 62), pt(100, 68), width: 9), bark, lineWidth: 1.8)
+    shape(c, ellipse(133, 56, 42, 38), bark)
+    for (x, y) in [(120, 74), (130, 78), (141, 75)] as [(CGFloat, CGFloat)] { shape(c, ellipse(x, y, 14, 10), hex(0x5DB85A), lineWidth: 1.7) }
+    shape(c, ellipse(137, 47, 24, 15), hex(0xE3C09A), stroke: false)
+    mountEye(c, 125, 58, 0x9BE04A); mountEye(c, 145, 58, 0x9BE04A); mountBlush(c, 118, 49); mountBlush(c, 150, 49); shape(c, ellipse(137, 51, 5, 3.4), outline, stroke: false); mountSmile(c, 137, 45)
+  }, front: { c in
+    // 藤蔓鞍 + 小蘑菇
+    shape(c, rounded(44, 38, 38, 13, 6), hex(0x5DB85A), lineWidth: 1.9)
+    for x in [CGFloat(51), 63, 75] { shape(c, ellipse(x, 38, 7, 7), hex(0xFFF1F4), lineWidth: 1.3); shape(c, ellipse(x, 38, 2.6, 2.6), hex(0xF2C94C), stroke: false) }
+    let cap = CGMutablePath(); cap.move(to: pt(98, 53)); cap.addQuadCurve(to: pt(114, 53), control: pt(106, 69)); cap.closeSubpath()
+    shape(c, rounded(103, 46, 6, 8, 2), hex(0xF6E7D2), lineWidth: 1.5); shape(c, cap, hex(0xE0503C), lineWidth: 1.7); shape(c, ellipse(104, 57, 3, 2.6), white, stroke: false)
+  }),
+  MountArt(id: "castle", name: "闇夜小馬", seat: 49, back: { c in
+    let coat = hex(0x5A5F82), dark = hex(0x3A3E5A), plume = hex(0xE0483E)
+    mountShadow(c, 84, 112); mountLeg(c, 53, dark, hex(0x23253A), h: 24, phase: -1); mountLeg(c, 105, dark, hex(0x23253A), h: 24)
+    for (b, w) in [(pt(12, 26), 13), (pt(17, 14), 11), (pt(14, 40), 11)] as [(CGPoint, CGFloat)] { shape(c, petal(pt(37, 46), b, width: w), plume, lineWidth: 1.8) }
+    shape(c, rounded(32, 22, 88, 34, 17), coat)
+    mountLeg(c, 42, coat, hex(0x8A90B4), h: 24); mountLeg(c, 94, coat, hex(0x8A90B4), h: 24, phase: -1)
+    shape(c, polygon([pt(100, 44), pt(116, 78), pt(140, 66), pt(120, 32)]), coat, stroke: false)
+    line(c, segment(pt(119, 36), pt(128, 47)), outline, width: 2.2)
+    // 鬃毛
+    for (a, b) in [(pt(118, 78), pt(98, 80)), (pt(113, 68), pt(94, 66)), (pt(108, 58), pt(92, 52))] { shape(c, petal(a, b, width: 13), plume, lineWidth: 1.8) }
+    shape(c, petal(pt(122, 76), pt(118, 94), width: 9), coat, lineWidth: 1.9); shape(c, petal(pt(142, 76), pt(148, 93), width: 9), coat, lineWidth: 1.9)
+    shape(c, ellipse(133, 62, 42, 38), coat)
+    shape(c, ellipse(142, 52, 27, 18), hex(0x8A90B4), lineWidth: 1.9)
+    // 頭盔護額 + 羽飾
+    let helm = CGMutablePath(); helm.move(to: pt(114, 69)); helm.addCurve(to: pt(152, 69), control1: pt(118, 88), control2: pt(148, 88)); helm.addLine(to: pt(133, 63)); helm.closeSubpath()
+    shape(c, helm, hex(0xAEB5D6), lineWidth: 1.9); line(c, segment(pt(133, 65), pt(133, 81)), hex(0xF2C94C), width: 2.2)
+    for (b, w) in [(pt(121, 101), 10), (pt(133, 105), 11), (pt(143, 100), 8)] as [(CGPoint, CGFloat)] { shape(c, petal(pt(133, 81), b, width: w), plume, lineWidth: 1.7) }
+    mountEye(c, 126, 61, 0xE0485A); mountEye(c, 146, 62, 0xE0485A); mountBlush(c, 119, 52)
+    shape(c, ellipse(138, 53, 2.4, 3), outline, stroke: false); shape(c, ellipse(147, 53, 2.4, 3), outline, stroke: false); mountSmile(c, 142, 47.5)
+  }, front: { c in
+    let cloth = CGMutablePath(); cloth.move(to: pt(40, 52)); cloth.addLine(to: pt(88, 52)); cloth.addLine(to: pt(86, 28)); cloth.addLine(to: pt(64, 21)); cloth.addLine(to: pt(42, 28)); cloth.closeSubpath()
+    shape(c, cloth, hex(0x6B37A0), lineWidth: 2); line(c, polygon([pt(44, 48.5), pt(84, 48.5), pt(82.6, 30.5), pt(64, 24.7), pt(45.4, 30.5)]), hex(0xF2C94C), width: 1.6)
+    sparkle(c, at: pt(64, 37), size: 8, color: hex(0xF2C94C))
+    line(c, quad(pt(88, 46), pt(118, 54), pt(102, 40)), hex(0xF2C94C), width: 2.2)
+  }),
+  MountArt(id: "temple", name: "星空幼龍", seat: 47, back: { c in
+    let navy = hex(0x2C3C9C), purple = hex(0x7C52DA), gold = hex(0xF7CF5A)
+    mountShadow(c, 82, 114)
+    let g = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: [hex(0x8FE3FF, 0.4), hex(0xB18CFF, 0)] as CFArray, locations: [0, 1])!
+    // 壓成橫的橢圓，光暈才不會碰到圖的邊緣被切平
+    withState(c, { $0.translateBy(x: 86, y: 52); $0.scaleBy(x: 1, y: 0.58) }) {
+      c.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 86, options: [])
+    }
+    let tail = quad(pt(48, 26), pt(14, 50), pt(10, 14)); line(c, tail, outline, width: 17); line(c, tail, navy, width: 12.6)
+    withState(c, { $0.translateBy(x: 14, y: 54) }) { sparkle(c, at: .zero, size: 13, color: gold) }
+    mountLeg(c, 54, navy, navy, h: 20, phase: -1); mountLeg(c, 103, navy, navy, h: 20)
+    let wing = CGMutablePath(); wing.move(to: pt(44, 48)); wing.addQuadCurve(to: pt(10, 92), control: pt(18, 70)); wing.addQuadCurve(to: pt(27, 76), control: pt(22, 82)); wing.addQuadCurve(to: pt(38, 82), control: pt(32, 74)); wing.addQuadCurve(to: pt(62, 52), control: pt(54, 72)); wing.closeSubpath()
+    mountGradient(c, wing, [hex(0xC6B3FF), hex(0x8E6BEA)], pt(16, 90), pt(54, 48))
+    let body = rounded(34, 17, 84, 38, 19); mountGradient(c, body, [purple, navy], pt(76, 56), pt(76, 16))
+    clipped(c, to: body) { for k in 0..<12 { sparkle(c, at: pt(38 + 76 * noise(k * 3 + 1), 20 + 32 * noise(k * 3 + 2)), size: 2 + 2 * noise(k * 3 + 3), color: k % 3 == 0 ? hex(0xFFF3C4) : white) } }
+    mountLeg(c, 43, purple, hex(0xC6B3FF), h: 20); mountLeg(c, 93, purple, hex(0xC6B3FF), h: 20, phase: -1)
+    for (a, b) in [(pt(122, 78), pt(110, 98)), (pt(142, 79), pt(150, 99))] { shape(c, petal(a, b, width: 10), gold, lineWidth: 1.8) }
+    shape(c, petal(pt(116, 66), pt(98, 73), width: 11), hex(0xC6B3FF), lineWidth: 1.8)
+    mountGradient(c, ellipse(132, 61, 46, 41), [hex(0x9A74F0), hex(0x4A4FC0)], pt(132, 82), pt(132, 40))
+    clipped(c, to: ellipse(132, 61, 46, 41)) { shape(c, ellipse(138, 46, 32, 20), hex(0xD9E6FF), stroke: false) }
+    sparkle(c, at: pt(133, 74), size: 5.5, color: gold)
+    mountEye(c, 124, 60, 0x5CD0E0, 1.1); mountEye(c, 146, 60, 0x5CD0E0, 1.1); mountBlush(c, 116, 51); mountBlush(c, 151, 50.5); mountSmile(c, 136, 48)
+    line(c, segment(pt(133, 53), pt(133, 53.6)), outline, width: 1.6); line(c, segment(pt(139, 53), pt(139, 53.6)), outline, width: 1.6)
+  }, front: { c in
+    shape(c, rounded(46, 41, 36, 13, 6), hex(0xF7CF5A), lineWidth: 1.9); shape(c, rounded(50, 44, 28, 6, 3), hex(0xFFF0B8), stroke: false)
+    for (x, y, s) in [(20, 22, 4), (158, 92, 5), (164, 34, 4), (92, 104, 4)] as [(CGFloat, CGFloat, CGFloat)] { sparkle(c, at: pt(x, y), size: s, color: hex(0xFFF3C4)) }
+  }),
+  MountArt(id: "volcano", name: "小火鳳", seat: 47, back: { c in
+    let red = hex(0xF0603C), orange = hex(0xFFA23C), yellow = hex(0xFFE27A)
+    mountShadow(c, 86, 104)
+    for (b, w, col) in [(pt(4, 66), 17, red), (pt(2, 44), 15, orange), (pt(12, 84), 14, orange), (pt(8, 26), 12, yellow)] as [(CGPoint, CGFloat, CGColor)] { shape(c, petal(pt(46, 38), b, width: w), col, lineWidth: 1.9) }
+    for (x, phase) in [(72, 1), (96, -1)] as [(CGFloat, CGFloat)] {
+      withState(c, { g in g.translateBy(x: x, y: 20 - mountPose.bob); g.rotate(by: mountPose.swing * phase * 0.42); g.translateBy(x: -x, y: -20) }) {
+        for (color, extra) in [(outline, 3), (hex(0xF2A93B), 0)] as [(CGColor, CGFloat)] {
+          line(c, segment(pt(x, 24), pt(x, 7)), color, width: 3.4 + extra)
+          for dx in [CGFloat(-5), 1, 7] { line(c, segment(pt(x, 8), pt(x + dx, 5)), color, width: 2.2 + extra * 0.8) }
+        }
+      }
+    }
+    let b = CGMutablePath(); b.move(to: pt(36, 44)); b.addCurve(to: pt(84, 13), control1: pt(36, 22), control2: pt(58, 13)); b.addCurve(to: pt(134, 48), control1: pt(112, 13), control2: pt(134, 26)); b.addQuadCurve(to: pt(84, 55), control: pt(110, 58)); b.addQuadCurve(to: pt(36, 44), control: pt(56, 56)); b.closeSubpath()
+    mountGradient(c, b, [red, orange], pt(84, 56), pt(84, 12))
+    for (b, w, col) in [(pt(114, 104), 12, orange), (pt(129, 111), 14, red), (pt(144, 103), 11, orange)] as [(CGPoint, CGFloat, CGColor)] { shape(c, petal(pt(130, 78), b, width: w), col, lineWidth: 1.9) }
+    mountGradient(c, ellipse(131, 62, 46, 43), [hex(0xF4704A), hex(0xFFA545)], pt(131, 84), pt(131, 40))
+    shape(c, ellipse(134, 53, 34, 23), hex(0xFFF0C8), stroke: false)
+    mountEye(c, 122, 61, 0xF08A24, 1.1); mountEye(c, 146, 61, 0xF08A24, 1.1); mountBlush(c, 115, 52); mountBlush(c, 151, 51)
+    shape(c, polygon([pt(129, 57), pt(143, 57), pt(137, 48.5)]), hex(0xF7C948), lineWidth: 1.8)
+  }, front: { c in
+    let w = CGMutablePath(); w.move(to: pt(90, 48)); w.addCurve(to: pt(34, 24), control1: pt(92, 18), control2: pt(56, 12)); w.addQuadCurve(to: pt(44, 32), control: pt(37, 29)); w.addQuadCurve(to: pt(35, 36), control: pt(40, 34)); w.addQuadCurve(to: pt(48, 42), control: pt(40, 41)); w.addQuadCurve(to: pt(90, 48), control: pt(66, 50)); w.closeSubpath()
+    withState(c, { $0.translateBy(x: 88, y: 46); $0.rotate(by: abs(mountPose.swing) * -0.14); $0.translateBy(x: -88, y: -46) }) {
+      mountGradient(c, w, [hex(0xF0603C), hex(0xFFC24C)], pt(88, 46), pt(36, 22))
+      line(c, quad(pt(52, 27), pt(80, 38), pt(70, 26)), hex(0xFFE27A), width: 2)
+    }
+  }),
 ]
 
 // MARK: - 輸出
@@ -3737,6 +4020,45 @@ for (part, name) in [(BedPart.empty, "bed"), (.back, "bed_back"), (.front, "bed_
 }
 try write(renderPNG(width: monitorWidth, height: monitorHeight, offset: 0) { drawMonitor($0) }, "props/monitor.png")
 count += 12
+}
+
+// 坐騎：每隻 back / front 各一條。
+if previewFrames == nil {
+    for mount in mounts {
+        for (name, draw) in [("back", mount.back), ("front", mount.front)] {
+            let strip = renderPNG(width: mountWidth * CGFloat(mountPoses.count), height: mountHeight, offset: 0) { ctx in
+                for (i, p) in mountPoses.enumerated() {
+                    mountPose = p
+                    let x = mountWidth * CGFloat(i)
+                    clipped(ctx, to: rounded(x, 0, mountWidth, mountHeight, 0)) {
+                        withState(ctx, { $0.translateBy(x: x + 2, y: p.bob) }) { draw(ctx) }
+                    }
+                }
+            }
+            try write(strip, "props/mount_\(mount.id)_\(name).png")
+            count += 1
+        }
+    }
+}
+
+// 拖檔案餵她：每套衣服各一條「吃東西」的 top 圖層（格子橫排成一列），手上的胡蘿蔔換成文件 / 資料夾。
+if previewFrames == nil, let eat = actions.first(where: { $0.name == "eat" }) {
+    let usual = look
+    for clothes in clothesStyles {
+        look = Look(hair: amiyaHair, clothes: clothes)
+        for food in FileFood.allCases {
+            let strip = renderPNG(width: canvas * CGFloat(eat.frames), offset: 0) { ctx in
+                for i in 0..<eat.frames {
+                    var p = pose("eat", i, eat.frames)
+                    p.fileFood = food
+                    withState(ctx, { $0.translateBy(x: canvas * CGFloat(i) + offsetX, y: 0) }) { drawBody(ctx, p, [.top]) }
+                }
+            }
+            try write(strip, "looks/clothes/\(clothes.id)/eat_\(food.rawValue).png")
+            count += 1
+        }
+    }
+    look = usual
 }
 
 // 外觀圖層：每種髮型畫 hairBehind / head，每套服裝畫 base / top，各自獨立，App 再疊起來。

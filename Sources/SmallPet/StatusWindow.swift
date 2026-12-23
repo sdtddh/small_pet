@@ -1,6 +1,7 @@
-// StatusWindow.swift —— 「狀態」視窗，分四頁：
+// StatusWindow.swift —— 「狀態」視窗，分五頁：
 //   狀態：等級、經驗值、戰鬥力、今天還能餵幾次、「跟著我打字 / 點擊」開關
 //   地下城：出門冒險、看還要多久回來
+//   拉霸：每日拉霸（畫面在 SlotMachine.swift）
 //   背包：零食、收集到的服裝、戰報
 //   權限：哪些功能需要 macOS 的權限、現在有沒有給、前往設定的按鈕
 import AppKit
@@ -12,20 +13,25 @@ final class StatusWindowController {
 
     private var window: NSWindow?
     private let stats: PetStats
+    private let stable: Stable
+    private let slots: SlotMachine
     private let wardrobe: Wardrobe
     private let inputSync: InputSync
     private let actions: StatusActions
 
-    init(stats: PetStats, wardrobe: Wardrobe, inputSync: InputSync,
+    init(stats: PetStats, stable: Stable, slots: SlotMachine, wardrobe: Wardrobe, inputSync: InputSync,
          onFeed: @escaping () -> Void, onSnack: @escaping () -> Void,
          onStartRun: @escaping (Dungeon) -> Void, onTrial: @escaping (Dungeon) -> Void) {
         self.stats = stats
+        self.stable = stable
+        self.slots = slots
         self.wardrobe = wardrobe
         self.inputSync = inputSync
         actions = StatusActions(feed: onFeed, snack: onSnack, startRun: onStartRun, trial: onTrial)
     }
 
-    func show() {
+    // tab：直接開在某一頁；nil 就停在上次看的那頁。
+    func show(tab: StatusView.Tab? = nil) {
         if window == nil {
             let w = NSWindow(
                 contentRect: NSRect(x: 0, y: 0, width: 360, height: 700),
@@ -35,11 +41,17 @@ final class StatusWindowController {
             )
             w.title = "狀態"
             w.isReleasedWhenClosed = false
-            w.contentView = NSHostingView(rootView: StatusView(stats: stats, wardrobe: wardrobe, inputSync: inputSync, actions: actions))
+            w.contentView = makeContent(.status)
             w.center()
             window = w
         }
+        if let tab { window?.contentView = makeContent(tab) }
         window?.bringToFront()
+    }
+
+    private func makeContent(_ tab: StatusView.Tab) -> NSView {
+        NSHostingView(rootView: StatusView(stats: stats, stable: stable, slots: slots, wardrobe: wardrobe,
+                                           inputSync: inputSync, actions: actions, initialTab: tab))
     }
 }
 
@@ -71,15 +83,19 @@ struct StatusActions {
 
 struct StatusView: View {
     @ObservedObject var stats: PetStats
+    @ObservedObject var stable: Stable
+    @ObservedObject var slots: SlotMachine
     @ObservedObject var wardrobe: Wardrobe
     @ObservedObject var inputSync: InputSync
     let actions: StatusActions
     @State private var tab: Tab
 
-    enum Tab: Hashable { case status, dungeon, bag, permissions }
+    enum Tab: Hashable { case status, dungeon, slots, bag, permissions }
 
-    init(stats: PetStats, wardrobe: Wardrobe, inputSync: InputSync, actions: StatusActions, initialTab: Tab = .status) {
+    init(stats: PetStats, stable: Stable, slots: SlotMachine, wardrobe: Wardrobe, inputSync: InputSync, actions: StatusActions, initialTab: Tab = .status) {
         self.stats = stats
+        self.stable = stable
+        self.slots = slots
         self.wardrobe = wardrobe
         self.inputSync = inputSync
         self.actions = actions
@@ -92,6 +108,7 @@ struct StatusView: View {
             TabView(selection: $tab) {
                 statusTab.tabItem { Text("狀態") }.tag(Tab.status)
                 dungeonTab(now: context.date).tabItem { Text("地下城") }.tag(Tab.dungeon)
+                SlotTab(slots: slots).tabItem { Text("拉霸") }.tag(Tab.slots)
                 bagTab.tabItem { Text("背包") }.tag(Tab.bag)
                 permissionsTab.tabItem { Text("權限") }.tag(Tab.permissions)
             }
@@ -259,10 +276,12 @@ struct StatusView: View {
                       systemImage: "figure.walk")
                     .font(.headline)
             } else {
-                Text("今天還能出門 \(stats.runsLeft) 次・目前戰鬥力 \(stats.power)")
+                Text("今天還能出門 \(stats.dailyRunsLeft) 次" + (slots.shownExtraRuns > 0 ? "（+額外 \(slots.shownExtraRuns) 次）" : "") + "・戰鬥力 \(stats.power)")
                     .font(.headline)
             }
 
+            ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
             ForEach(Dungeon.all) { dungeon in
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -272,6 +291,7 @@ struct StatusView: View {
                             .foregroundStyle(.secondary)
                         outcomeLine(dungeon)
                         lootLine(dungeon)
+                        mountLine(dungeon)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 6) {
@@ -287,10 +307,12 @@ struct StatusView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.08)))
             }
 
-            Text("成功可能拿到新服裝（不會重複）或零食；失敗什麼都沒有。「試打」只打 15 秒看看 boss，不算次數、不給戰利品。")
+            Text("成功可能拿到新服裝（不會重複）或零食，另外還會抽一次坐騎；失敗沒有戰利品，但挑戰次數照算，次數越多坐騎機率越高。輸贏都有 50% 機率撿到拉霸幣。「試打」只打 15 秒看看 boss，不算次數、不給戰利品。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)   // 一定要整段換行顯示，不要被截成「…」
+            }
+            }
             Spacer(minLength: 0)
         }
         .padding(.top, 8)
@@ -306,7 +328,7 @@ struct StatusView: View {
                 .foregroundStyle(color)
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(name)：冒險\(report.won ? "成功！" : "失敗…")").font(.headline)
-                Text(report.won ? "拿到\(report.reward)" : "出發時戰鬥力 \(report.power)，什麼都沒拿到")
+                Text(report.won ? "拿到\(report.reward)" : "出發時戰鬥力 \(report.power)，" + (report.reward.isEmpty ? "什麼都沒拿到" : "只撿到\(report.reward)"))
                     .font(.callout)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(report.date.formatted(date: .abbreviated, time: .shortened))
@@ -337,15 +359,30 @@ struct StatusView: View {
             return item.offset == 0 ? name : text + Text("、").foregroundColor(.secondary) + name
         }
         // 第一行剩幾件、第二行名稱（擠在同一行時名稱會被拆開換行）
-        let summary = left.isEmpty
+        let summary = outfits.isEmpty
+            ? Text("掉落：零食").foregroundColor(.secondary)
+            : left.isEmpty
             ? Text("掉落：全收集了，只會掉零食").foregroundColor(.secondary)
             : Text("掉落：").foregroundColor(.secondary) + Text("還差 \(left.count)/\(outfits.count) 件").foregroundColor(.orange)
         return VStack(alignment: .leading, spacing: 1) {
             summary
-            names
+            if !outfits.isEmpty { names }
         }
         .font(.callout)
             .help("成功後先抽新服裝或零食，抽到新服裝再從還沒拿到的服裝裡抽一件，不會重複")
+    }
+
+    // 坐騎：挑戰過幾次、下一次打贏的機率；收服了就顯示名字。
+    private func mountLine(_ dungeon: Dungeon) -> some View {
+        let tries = stable.attempts(dungeon)
+        let chance = stable.chance(dungeon)
+        let percent = (chance * 100).formatted(.number.precision(.fractionLength(0...1)))
+        let text = stable.owns(dungeon.id)
+            ? Text("坐騎：\(Mount.find(dungeon.id)?.name ?? "")（已收服）").foregroundColor(.primary)
+            : Text("坐騎：???・已挑戰 \(tries) 次・").foregroundColor(.secondary)
+                + Text(chance >= 1 ? "下次打贏必得！" : "下次打贏 \(percent)%").foregroundColor(.orange)
+        return text.font(.callout)
+            .help("每挑戰一次（輸贏都算）機率就會提高，第 \(dungeon.mountPity) 次起打贏必得")
     }
 
     // 成功率，以及成功後拿到新服裝的機率（服裝都拿到了就只會掉零食，不顯示）。
@@ -359,6 +396,28 @@ struct StatusView: View {
 
     // MARK: 背包
 
+    // 點一下騎上去，再點一下下來。還沒收服的是灰色剪影。
+    private func mountButton(_ mount: Mount) -> some View {
+        let owned = stable.owns(mount.id)
+        let riding = stable.riding?.id == mount.id
+        return Button { stable.ride(riding ? nil : mount.id) } label: {
+            VStack(spacing: 2) {
+                Image(nsImage: MountArt.icon(mount.id))
+                    .renderingMode(owned ? .original : .template)
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(Color.gray.opacity(0.4))
+                Text(owned ? mount.name : "???").font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(4)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 8).fill(riding ? Color.accentColor.opacity(0.2) : Color.gray.opacity(0.08)))
+        }
+        .buttonStyle(.plain)
+        .disabled(!owned)
+        .help(owned ? (riding ? "點一下下來" : "點一下騎上去") : "在\(Dungeon.find(mount.id)?.name ?? "")打贏有機會收服")
+    }
+
     private var bagTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -371,11 +430,22 @@ struct StatusView: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
 
+            HStack {
+                Text("🪙 拉霸幣 ×\(slots.coins)").font(.title3)
+                Spacer()
+                Button("去拉霸") { tab = .slots }
+            }
+
             let won = wardrobe.sprites.manifest.outfits.filter { stats.owns($0.id) }
             Text("地下城收集的服裝").font(.headline)
             Text(won.isEmpty ? "還沒有" : won.map(\.name).joined(separator: "、"))
                 .font(.callout)
                 .foregroundStyle(won.isEmpty ? .secondary : .primary)
+
+            Text("坐騎").font(.headline)
+            HStack(spacing: 6) {
+                ForEach(Mount.all) { mount in mountButton(mount) }
+            }
 
             Text("戰報").font(.headline)
             if stats.state.log.isEmpty {

@@ -1,5 +1,6 @@
 // AppDelegate.swift —— 把所有東西組起來：寵物、衣櫃、選單、動畫計時器。
 import AppKit
+import Carbon.HIToolbox
 
 // @MainActor：宣告這個類別的所有程式都在主執行緒執行，
 // 因為 AppKit 的 UI 操作都必須在主執行緒。這也消除 Swift 6 的並行性警告。
@@ -11,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var wardrobe: Wardrobe!
     private var wardrobeWindow: WardrobeWindowController!
     private let stats = PetStats()
+    private let stable = Stable()   // 坐騎
+    private let slots = SlotMachine()   // 每日拉霸
     private var statusWindow: StatusWindowController!
     private var scenery: Scenery!
     private let calculator = CalculatorWindowController()
@@ -21,12 +24,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let reminders = ReminderCenter()
     private let reminderCard = ReminderCardController()
     private lazy var remindersWindow = RemindersWindowController(center: reminders)
-    // 背單字：Anki 翻卡小面板與「單字本」視窗
     private var boss: BossWindow?
     private var bossHidden = false   // 往下拉藏起來了，她也一起藏（只算這場戰鬥，選單上「戰鬥中」或 ⌥F 叫得回來）
     // 試打 boss：不算冒險次數、不存檔、不給戰利品，打 15 秒看看效果。
     private var trial: (dungeon: Dungeon, startedAt: Date, endsAt: Date)?
     private static let trialSeconds: TimeInterval = 15
+
+    private let screenEffect = ScreenEffectPlayer()   // 全螢幕特效（⌥G）
+    private let fileFeeding = FileFeeding()           // 拖檔案餵她
 
     private var statusItem: NSStatusItem!
     private var timer: Timer?
@@ -37,10 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         sprites = SpriteLibrary()
         wardrobe = Wardrobe(sprites: sprites, stats: stats)
         stats.outfitBonusSource = { [weak self] in self?.wardrobe.powerBonus ?? 0 }
+        stats.extraRunsSource = { [weak self] in self?.slots.extraRuns ?? 0 }
+        stats.useExtraRun = { [weak self] in self?.slots.useExtraRun() }
+        slots.addSnacks = { [weak self] in self?.stats.addSnacks($0) }
+        slots.onReveal = { [weak self] in self?.slotStopped($0) }
         wardrobeWindow = WardrobeWindowController(wardrobe: wardrobe)
         inputSync = InputSync()   // 先建好：狀態視窗的「跟著我打字」開關和「權限」頁要用（onKey / onClick 等寵物建好再接）
         statusWindow = StatusWindowController(
-            stats: stats, wardrobe: wardrobe, inputSync: inputSync,
+            stats: stats, stable: stable, slots: slots, wardrobe: wardrobe, inputSync: inputSync,
             onFeed: { [weak self] in self?.feed() },
             onSnack: { [weak self] in self?.feed(snack: true) },
             onStartRun: { [weak self] dungeon in self?.startRun(dungeon) },
@@ -50,6 +59,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pet = Pet(sprites: sprites, speech: PetSpeech(resources: sprites.root))
         pet.view.setOutfits(wardrobe.equipped)
         pet.view.setLook(wardrobe.look)
+        pet.mount = stable.riding
+        stable.onChange = { [weak self] in
+            guard let self else { return }
+            self.pet.mount = self.stable.riding
+        }
         wardrobe.onChange = { [weak self] in
             guard let self else { return }
             self.pet.view.setOutfits(self.wardrobe.equipped)
@@ -60,6 +74,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             NSMenu.popUpContextMenu(self.makeMenu(), with: event, for: self.pet.view)
         }
+
+        setUpFileFeeding()
 
         // 放在主螢幕左下角。
         let visible = NSScreen.main?.visibleFrame ?? .zero
@@ -81,7 +97,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 if self.scenery.clock.window.isVisible { self.updateClockFace() }
             }
         }
-        HotKey.register { [weak self] in self?.toggleEverything() }
+        HotKey.register(option: kVK_ANSI_F) { [weak self] in self?.toggleEverything() }
+        HotKey.register(option: kVK_ANSI_G) { [weak self] in self?.toggleScreenEffect() }
         pet.onOuting = { [weak self] in self?.goOut() ?? false }
         pet.onDragHover = { [weak self] frame in self?.highlightProp(under: frame) }
         pet.onDrop = { [weak self] frame in self?.dropAction(at: frame) }
@@ -105,6 +122,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupStatusItem()
         setUpReminders()
         startAnimating()
+
+        // 測試用：SMALLPET_EFFECT=meteor（或 ultimate、jackpot）swift run，啟動後直接播放。
+        if let name = ProcessInfo.processInfo.environment["SMALLPET_EFFECT"],
+           let kind = name == "jackpot" ? .meteor : ScreenEffectKind(rawValue: name) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.playScreenEffect(kind, jackpot: name == "jackpot")
+            }
+        }
     }
 
     // MARK: - 選單
@@ -142,10 +167,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusMenuItem.target = self
         menu.addItem(statusMenuItem)
 
+        let slotItem = NSMenuItem(title: "拉霸…（🪙 ×\(slots.coins)）", action: #selector(openSlots), keyEquivalent: "")
+        slotItem.target = self
+        menu.addItem(slotItem)
+
         let wardrobeItem = NSMenuItem(title: "衣櫃…", action: #selector(openWardrobe), keyEquivalent: "")
         wardrobeItem.target = self
         menu.addItem(wardrobeItem)
 
+        menu.addItem(makeMountMenuItem())
         menu.addItem(makeReminderMenuItem())
 
         // 動作：
@@ -202,6 +232,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sceneryItem = NSMenuItem(title: "家具與佈景", action: nil, keyEquivalent: "")
         sceneryItem.submenu = sceneryMenu
         menu.addItem(sceneryItem)
+        menu.addItem(makeScreenEffectMenuItem())
+
+        if !fileFeeding.lastMeal.isEmpty {
+            let item = NSMenuItem(title: "吐出來（還原剛才吃的 \(fileFeeding.lastMeal.count) 個檔案）", action: #selector(spitOutFiles), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
 
         if let run = stats.run, let dungeon = Dungeon.find(run.dungeonID) {
             let minutes = max(1, Int(ceil(run.endsAt.timeIntervalSinceNow / 60)))
@@ -366,10 +403,162 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func setEverythingConcealed(_ on: Bool) {
         if !on, bossHidden { setBossHidden(false) }   // 顯示全部：連打 boss 的她和 boss 一起叫回來
         guard on != pet.concealed else { return }
+        if on { screenEffect.stop() }
         pet.setConcealed(on)
         scenery.setConcealed(on, below: pet.window)
         if let boss {
             if on { boss.orderOut(nil) } else if !bossHidden { boss.order(.below, relativeTo: pet.window.windowNumber) }
+        }
+    }
+
+    // MARK: - 坐騎
+
+    // 還沒收服的只顯示 ??? 和在哪個地下城。
+    private func makeMountMenuItem() -> NSMenuItem {
+        let sub = NSMenu()
+        let none = NSMenuItem(title: "不騎", action: #selector(chooseMount(_:)), keyEquivalent: "")
+        none.target = self
+        none.state = stable.riding == nil ? .on : .off
+        sub.addItem(none)
+        sub.addItem(.separator())
+        for mount in Mount.all {
+            let owned = stable.owns(mount.id)
+            let place = Dungeon.find(mount.id)?.name ?? ""
+            let item = NSMenuItem(title: owned ? mount.name : "???（\(place)）", action: owned ? #selector(chooseMount(_:)) : nil, keyEquivalent: "")
+            item.representedObject = mount.id
+            item.target = self
+            item.state = stable.riding?.id == mount.id ? .on : .off
+            sub.addItem(item)
+        }
+        let item = NSMenuItem(title: "坐騎", action: nil, keyEquivalent: "")
+        item.submenu = sub
+        return item
+    }
+
+    @objc private func chooseMount(_ sender: NSMenuItem) {
+        stable.ride(sender.representedObject as? String)
+    }
+
+    // MARK: - 拉霸
+
+    @objc private func openSlots() { statusWindow.show(tab: .slots) }
+
+    // 大獎：放一次流星雨，她跟著跳舞。其他獎看畫面就好，不打擾她。
+    private func slotStopped(_ prize: SlotPrize) {
+        guard prize.isJackpot, !pet.concealed else { return }
+        playScreenEffect(.meteor, jackpot: true)
+        pet.speech.sayText("👑👑👑 大獎！！\(prize.text.replacingOccurrences(of: "大獎！", with: ""))")
+    }
+
+    // MARK: - 拖檔案餵她
+
+    private func setUpFileFeeding() {
+        var refused: [URL] = []   // 同一次拖曳只抱怨一次
+        pet.view.onFilesHover = { [weak self] urls in
+            guard let self else { return false }
+            if let reason = FileFeeding.refusal(for: urls) {
+                if refused != urls { self.pet.speech.sayText(reason) }
+                refused = urls
+                return false
+            }
+            guard self.pet.waitForFood() else { return false }
+            self.pet.speech.sayText(["要給我吃嗎？", "啊～", "聞起來好香…"].randomElement()!)
+            return true
+        }
+        pet.view.onFilesLeave = { [weak self] in
+            refused = []
+            self?.pet.stopWaitingForFood()
+        }
+        pet.view.onFilesDrop = { [weak self] urls in
+            // 先讓拖曳結束再跳確認視窗，不然來源 App（Finder）會卡著等。
+            // 用 RunLoop 而不是 DispatchQueue.main：確認視窗開著時，主佇列的工作（泡泡淡出）才不會停住。
+            RunLoop.main.perform { MainActor.assumeIsolated { self?.eatFiles(urls) } }
+        }
+    }
+
+    // 不算餵食次數、也不給 XP：不然一直餵空檔案就能練等。
+    private func eatFiles(_ urls: [URL]) {
+        guard FileFeeding.confirm(urls) else {
+            pet.stopWaitingForFood()
+            pet.speech.sayText("不給我吃喔…")
+            return
+        }
+        let food = FileFeeding.food(for: urls)   // 要在移走之前看
+        let (eaten, failed) = fileFeeding.eat(urls)
+        guard eaten > 0 else {
+            pet.stopWaitingForFood()
+            pet.speech.sayText("咬不動…檔案還在原來的地方")
+            return
+        }
+        let line = failed.isEmpty ? ["嗝～吃飽了！", "好吃！還有嗎？", "多謝招待～"].randomElement()!
+                                  : "吃掉 \(eaten) 個，有 \(failed.count) 個咬不動，還在原來的地方"
+        guard pet.canAct else { return pet.speech.sayText(line) }
+        pet.speech.sayText("喀滋喀滋…")
+        pet.interlude(.eat, food: food) { [weak self] in self?.pet.speech.sayText(line) }
+    }
+
+    @objc private func spitOutFiles() {
+        let (restored, failed) = fileFeeding.spitOut()
+        pet.speech.sayText(failed == 0 ? "呸！\(restored) 個檔案放回原位了"
+                                       : "有 \(failed) 個放不回去，還在垃圾桶裡")
+    }
+
+    // MARK: - 全螢幕特效
+
+    // 選一個特效：馬上播放，之後 ⌥G 也播這個（打勾的那個）。
+    private func makeScreenEffectMenuItem() -> NSMenuItem {
+        let sub = NSMenu()
+        let playItem = NSMenuItem(title: screenEffect.isPlaying ? "停止" : "播放", action: #selector(toggleScreenEffect), keyEquivalent: "g")
+        playItem.keyEquivalentModifierMask = [.option]
+        playItem.target = self
+        sub.addItem(playItem)
+        sub.addItem(.separator())
+        for kind in ScreenEffectKind.allCases {
+            let item = NSMenuItem(title: kind.title, action: #selector(chooseScreenEffect(_:)), keyEquivalent: "")
+            item.representedObject = kind.rawValue
+            item.target = self
+            item.state = ScreenEffectKind.selected == kind ? .on : .off
+            sub.addItem(item)
+        }
+        let item = NSMenuItem(title: "全螢幕特效", action: nil, keyEquivalent: "")
+        item.submenu = sub
+        return item
+    }
+
+    @objc private func toggleScreenEffect() {
+        if screenEffect.isPlaying { screenEffect.stop() } else { playScreenEffect(.selected) }
+    }
+
+    @objc private func chooseScreenEffect(_ sender: NSMenuItem) {
+        guard let kind = (sender.representedObject as? String).flatMap(ScreenEffectKind.init) else { return }
+        ScreenEffectKind.selected = kind
+        playScreenEffect(kind)
+    }
+
+    // jackpot：拉霸中大獎，流星雨上面加「大当たり！！」。
+    private func playScreenEffect(_ kind: ScreenEffectKind, jackpot: Bool = false) {
+        switch kind {
+        case .meteor:
+            // 比寵物低一層：天空變暗，她和家具還是亮的，在流星下跳舞。
+            screenEffect.play(level: .init(NSWindow.Level.floating.rawValue - 1)) { view, reduceMotion in
+                let scene = MeteorShower.build(in: view, reduceMotion: reduceMotion)
+                if jackpot, let root = view.layer { JackpotTitle.add(to: root, size: view.bounds.size, reduceMotion: reduceMotion) }
+                return scene
+            }
+            guard !pet.concealed, pet.canAct, !pet.isBusy else { return }
+            pet.speech.sayText(["哇，是流星雨！", "快許願～ 🌠", "好漂亮的星空…"].randomElement()!)
+            pet.interlude(.dance, duration: MeteorShower.duration)
+
+        case .ultimate:
+            // 蓋在所有東西上面。大圖是另一個 PetView，桌面上的她照常做自己的事。
+            screenEffect.play(level: .statusBar) { [sprites, wardrobe] view, reduceMotion in
+                let side = view.bounds.height * 0.72
+                let big = PetView(frame: NSRect(x: 0, y: 0, width: side, height: side), sprites: sprites!)
+                big.setLook(wardrobe!.look)
+                big.setOutfits(wardrobe!.equipped)
+                return UltimateEffect.build(in: view, pet: big, characterName: Character.info(Character.current)?.name ?? "",
+                                            style: .of(Character.current), reduceMotion: reduceMotion)
+            }
         }
     }
 
@@ -723,21 +912,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkRun() {
         if trial != nil { return checkTrial() }
         guard pet.travel == .fighting, stats.runFinished,
-              let result = stats.finishRun(outfits: sprites.manifest.outfits) else { return }
+              let result = stats.finishRun(outfits: sprites.manifest.outfits,
+                                           rollMount: { self.stable.finishedRun($0, won: $1) },
+                                           rollCoin: { self.slots.finishedRun() }) else { return }
         let won = result.reward != nil
+        let coin = result.coin ? "還撿到一枚拉霸幣 🪙" : ""
         setBossHidden(false)   // 藏起來時打完了：一起出現，看結果、聽她報告
         let finishing = boss
         boss = nil
         pet.endBattle()
         switch result.reward {
+        case .some where result.mount != nil:
+            pet.speech.sayText("打倒\(result.dungeon.bossName)了！「\(result.mount!.name)」說要跟我們一起走！🎉\(coin)")
+            pet.interlude(.dance)
         case .outfit(_, let name)?:
-            pet.speech.sayText("打倒\(result.dungeon.bossName)了！拿到「\(name)」✨")
+            pet.speech.sayText("打倒\(result.dungeon.bossName)了！拿到「\(name)」✨\(coin)")
             pet.interlude(.dance)
         case .snack?:
-            pet.speech.sayText("打倒\(result.dungeon.bossName)了！撿到零食～")
+            pet.speech.sayText("打倒\(result.dungeon.bossName)了！撿到零食～\(coin)")
             pet.interlude(.dance)
         case nil:
-            pet.speech.say("lose")
+            if result.coin {
+                pet.speech.sayText("輸給\(result.dungeon.bossName)了…不過撿到一枚拉霸幣 🪙")
+            } else {
+                pet.speech.say("lose")
+            }
             pet.interlude(.sit, duration: 6)
         }
         if let finishing {
