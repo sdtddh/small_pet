@@ -24,7 +24,7 @@ struct GameState: Codable {
         var date: Date
         var dungeonID: String
         var won: Bool
-        var reward: String        // 拿到的東西：「「草帽」」或「零食 ×1」；失敗是空字串
+        var reward: String        // 拿到的東西：「「草帽」」或「零食 ×1」；失敗是空字串，或撿到的「拉霸幣 ×1」
         var power: Int            // 出發時的戰鬥力
     }
 
@@ -77,6 +77,10 @@ final class PetStats: ObservableObject {
     var outfitBonusSource: () -> Int = { 0 }
     var outfitBonus: Int { outfitBonusSource() }
 
+    // 拉霸拿到的額外出門次數（SlotMachine 提供）：每天的次數用完才扣。
+    var extraRunsSource: () -> Int = { 0 }
+    var useExtraRun: () -> Void = {}
+
     private let saveURL: URL
 
     init() {
@@ -108,8 +112,9 @@ final class PetStats: ObservableObject {
         return max(0, Self.feedsPerDay - used)
     }
 
-    // 今天還能出門幾次。
-    var runsLeft: Int {
+    // 還能出門幾次：今天剩下的 + 拉霸拿到的。
+    var runsLeft: Int { dailyRunsLeft + extraRunsSource() }
+    var dailyRunsLeft: Int {
         let used = state.runDay == Self.today() ? state.runsUsed : 0
         return max(0, Dungeon.runsPerDay - used)
     }
@@ -139,6 +144,12 @@ final class PetStats: ObservableObject {
         guard state.snacks > 0 else { return .none }
         state.snacks -= 1
         return gainFeedXP()
+    }
+
+    // 拉霸拿到的零食。
+    func addSnacks(_ count: Int) {
+        state.snacks += count
+        save()
     }
 
     private func gainFeedXP() -> FeedResult {
@@ -190,7 +201,7 @@ final class PetStats: ObservableObject {
             state.runDay = today
             state.runsUsed = 0
         }
-        state.runsUsed += 1
+        if dailyRunsLeft > 0 { state.runsUsed += 1 } else { useExtraRun() }
         state.run = GameState.Run(dungeonID: dungeon.id, endsAt: Date().addingTimeInterval(dungeon.duration), power: power)
         save()
         return nil
@@ -217,11 +228,15 @@ final class PetStats: ObservableObject {
     struct RunResult {
         let dungeon: Dungeon
         let reward: Reward?     // nil 代表失敗
+        let mount: Mount?       // 這次收服的坐騎
+        let coin: Bool          // 有沒有撿到拉霸幣（輸了也可能有）
     }
 
     // 結算冒險：擲骰決定成敗、發獎品、寫戰報。
     // - outfits：目前素材裡有的服裝（還沒畫好的服裝不會掉，改給零食）。
-    func finishRun(outfits: [Manifest.Outfit]) -> RunResult? {
+    // - rollMount：知道輸贏之後抽坐騎（Stable.finishedRun）。
+    // - rollCoin：抽拉霸幣，輸贏都抽（SlotMachine.finishedRun）。
+    func finishRun(outfits: [Manifest.Outfit], rollMount: (Dungeon, Bool) -> Mount?, rollCoin: () -> Bool) -> RunResult? {
         guard let run = state.run else { return nil }
         state.run = nil
         guard let dungeon = Dungeon.find(run.dungeonID) else {
@@ -245,24 +260,28 @@ final class PetStats: ObservableObject {
             }
         }
 
+        let mount = rollMount(dungeon, reward != nil)
+        let coin = rollCoin()
+        let extra = (mount.map { "、坐騎「\($0.name)」" } ?? "") + (coin ? "、拉霸幣 ×1" : "")
+
         let text: String
         switch reward {
-        case .outfit(_, let name)?: text = "\(dungeon.name)：成功！拿到「\(name)」"
-        case .snack?: text = "\(dungeon.name)：成功！拿到零食 ×1"
-        case nil: text = "\(dungeon.name)：失敗…（出發時戰鬥力 \(run.power)）"
+        case .outfit(_, let name)?: text = "\(dungeon.name)：成功！拿到「\(name)」\(extra)"
+        case .snack?: text = "\(dungeon.name)：成功！拿到零食 ×1\(extra)"
+        case nil: text = "\(dungeon.name)：失敗…（出發時戰鬥力 \(run.power)）" + (coin ? "撿到拉霸幣 ×1" : "")
         }
         state.log.insert(GameState.LogEntry(date: Date(), text: text), at: 0)
         if state.log.count > Self.maxLog { state.log.removeLast(state.log.count - Self.maxLog) }
         let rewardText: String
         switch reward {
-        case .outfit(_, let name)?: rewardText = "「\(name)」"
-        case .snack?: rewardText = "零食 ×1"
-        case nil: rewardText = ""
+        case .outfit(_, let name)?: rewardText = "「\(name)」\(extra)"
+        case .snack?: rewardText = "零食 ×1\(extra)"
+        case nil: rewardText = coin ? "拉霸幣 ×1" : ""
         }
         state.report = GameState.Report(date: Date(), dungeonID: dungeon.id, won: reward != nil,
                                         reward: rewardText, power: run.power)
         save()
-        return RunResult(dungeon: dungeon, reward: reward)
+        return RunResult(dungeon: dungeon, reward: reward, mount: mount, coin: coin)
     }
 
     // 使用者在「地下城」頁看過結果、按了確認。
@@ -292,7 +311,7 @@ final class PetStats: ObservableObject {
         }
     }
 
-    private static func today() -> String {
+    static func today() -> String {
         let f = DateFormatter()
         f.calendar = Calendar(identifier: .gregorian)
         f.locale = Locale(identifier: "en_US_POSIX")

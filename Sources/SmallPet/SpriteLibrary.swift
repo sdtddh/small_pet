@@ -119,6 +119,12 @@ struct Manifest {
     }
 }
 
+// 拖檔案餵她時手上拿的東西。
+enum FileFood: String {
+    case paper      // 檔案
+    case folder     // 資料夾
+}
+
 // 目前選的外觀：髮型 id + 衣服 id。
 struct Look: Equatable {
     var hair: String
@@ -198,6 +204,22 @@ final class SpriteLibrary {
             lookFrame("features", action, frame),
             lookFrame("looks/clothes/\(look.clothes)/top", action, frame),
         ]
+    }
+
+    // 拖檔案餵她時，最上面那層（舉高的手和手上的東西）改用這張：looks/clothes/<衣服>/eat_<food>.png，格子橫排成一列。
+    // 素材沒有這張圖就回傳 nil，照舊吃胡蘿蔔。
+    func fileFoodLayer(_ look: Look, _ food: FileFood, _ frame: Int) -> NSImage? {
+        guard manifest.bodySlots != nil, let cell = manifest.sheet?.cell else { return nil }
+        let folder = "looks/clothes/\(look.clothes)/eat_\(food.rawValue)"
+        if cache[folder] == nil {
+            let strip = sheetImage(folder)
+            cache[folder] = (0..<(strip?.width ?? 0) / cell).compactMap { i in
+                strip?.cropping(to: CGRect(x: i * cell, y: 0, width: cell, height: cell))
+                    .map { NSImage(cgImage: $0, size: NSSize(width: cell, height: cell)) }
+            }
+        }
+        guard let frames = cache[folder], !frames.isEmpty else { return nil }
+        return frames[frame % frames.count]
     }
 
     // 畫在本體圖層之間的物件（兔耳…）。用髮色畫的物件依目前髮型挑圖。

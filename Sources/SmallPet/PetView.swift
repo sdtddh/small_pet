@@ -19,6 +19,19 @@ final class PetView: NSView {
     private var outfits: [String: String] = [:]
     private var look: Look
 
+    // 吃的是你拖過來的檔案：手上的胡蘿蔔換成文件 / 資料夾。nil = 平常的胡蘿蔔。
+    var fileFood: FileFood? {
+        didSet { if fileFood != oldValue { refreshImages() } }
+    }
+
+    // 騎在坐騎上時跟著牠上下晃（點）。
+    var bob: CGFloat = 0 {
+        didSet {
+            guard bob != oldValue else { return }
+            withoutAnimation { spriteRoot.position.y = bounds.midY + bob }
+        }
+    }
+
     var facingLeft = false {
         didSet {
             guard facingLeft != oldValue else { return }
@@ -36,6 +49,11 @@ final class PetView: NSView {
     var onDoubleClick: (() -> Void)?
     var onRightClick: ((NSEvent) -> Void)?
 
+    // 把檔案拖到她身上：onFilesHover 回傳現在吃不吃得下（吃不下的話，拖著不放時會一直再問）。
+    var onFilesHover: (([URL]) -> Bool)?
+    var onFilesLeave: (() -> Void)?
+    var onFilesDrop: (([URL]) -> Void)?
+
     init(frame: NSRect, sprites: SpriteLibrary) {
         self.sprites = sprites
         self.look = sprites.defaultLook
@@ -44,6 +62,8 @@ final class PetView: NSView {
         wantsLayer = true
         spriteRoot.frame = bounds
         layer?.addSublayer(spriteRoot)
+
+        registerForDraggedTypes([.fileURL])
 
         // 本體在最下面，服裝依 manifest 的 slots 順序往上疊。
         for _ in 0..<sprites.bodyLayerCount {
@@ -94,7 +114,10 @@ final class PetView: NSView {
     private func refreshImages() {
         guard let action = shownAction else { return }
         withoutAnimation {
-            let images = sprites.bodyLayers(look, items: outfits, action, shownFrame)
+            var images = sprites.bodyLayers(look, items: outfits, action, shownFrame)
+            if action == .eat, let food = fileFood, let held = sprites.fileFoodLayer(look, food, shownFrame) {
+                images[images.count - 1] = held
+            }
             for (i, layer) in bodyLayers.enumerated() {
                 layer.contents = i < images.count ? images[i] : nil
             }
@@ -163,5 +186,49 @@ final class PetView: NSView {
 
     override func rightMouseDown(with event: NSEvent) {
         onRightClick?(event)
+    }
+
+    // MARK: - 拖檔案進來
+
+    private var hoveringFiles: [URL] = []
+    private var acceptsFiles = false
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        hoveringFiles = Self.files(in: sender)
+        acceptsFiles = false
+        return draggingUpdated(sender)
+    }
+
+    override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard !hoveringFiles.isEmpty else { return [] }
+        if !acceptsFiles { acceptsFiles = onFilesHover?(hoveringFiles) ?? false }
+        guard acceptsFiles else { return [] }
+        // 不回傳 .delete / .move：檔案由我們自己確認後再移，不讓來源 App 先動手
+        return sender.draggingSourceOperationMask.contains(.generic) ? .generic
+             : sender.draggingSourceOperationMask.intersection(.copy)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        hoveringFiles = []
+        acceptsFiles = false
+        onFilesLeave?()
+    }
+
+    override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        let files = hoveringFiles
+        let accepted = acceptsFiles
+        hoveringFiles = []
+        acceptsFiles = false
+        guard accepted, !files.isEmpty else {
+            onFilesLeave?()
+            return false
+        }
+        onFilesDrop?(files)
+        return true
+    }
+
+    private static func files(in info: any NSDraggingInfo) -> [URL] {
+        let objects = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        return (objects as? [NSURL] ?? []).compactMap { $0.filePathURL }
     }
 }

@@ -31,6 +31,7 @@ final class Pet {
     let window: PetWindow
     let view: PetView
     private let canopy: CanopyWindow
+    private let mountWindows = MountWindows()
     let speech: PetSpeech
     private let sprites: SpriteLibrary
     private let size: NSSize
@@ -65,6 +66,18 @@ final class Pet {
     private var afterWalk: (() -> Void)?
 
     var facingLeft: Bool { direction < 0 }
+
+    // 選好的坐騎（nil = 不騎）。發呆、走路、跑步、坐著、跳躍時騎著；
+    // 吃飯、睡覺、跳舞、用家具、打 boss、被抓起來時自動下來，做完再騎上去。
+    var mount: Mount?
+    private var isRiding: Bool {
+        guard mount != nil, !isDragging, travel == .none else { return false }
+        return [.idle, .walk, .run, .sit, .jump].contains(action)
+    }
+    private var lift: CGFloat { isRiding ? mount?.lift ?? 0 : 0 }
+    // 坐騎的頭比她的視窗往前凸出這麼多，走到螢幕邊要早一點轉身。
+    private var overhang: CGFloat { isRiding ? MountArt.size.width - MountArt.petX - size.width : 0 }
+    private var moveSpeed: CGFloat { (action == .run ? tuning.runSpeed : tuning.walkSpeed) * (isRiding ? Mount.speed : 1) }
 
     // 自動模式換動作時，有 outingChance 的機率先問 onOuting 要不要去哪裡
     // （角落坐坐、打電腦、上床睡覺）；它回 true 代表已經安排好了。
@@ -169,12 +182,30 @@ final class Pet {
     }
 
     // 插播一個動作，做 duration 秒（沒給就用動作預設的長度），做完呼叫 done。
-    func interlude(_ newAction: PetAction, duration: Double? = nil, then done: (() -> Void)? = nil) {
+    // food：吃東西時手上拿的不是胡蘿蔔，是你拖過來的檔案。
+    func interlude(_ newAction: PetAction, duration: Double? = nil, food: FileFood? = nil, then done: (() -> Void)? = nil) {
         guard canAct else { return }
         setAction(newAction)
+        view.fileFood = food
         if let duration { actionDuration = duration }
         isInterlude = true
         afterInterlude = done
+    }
+
+    // 你拿著檔案靠近她：站著等，直到開始吃或 stopWaitingForFood。忙的時候回傳 false。
+    private(set) var waitingForFood = false
+
+    func waitForFood() -> Bool {
+        if waitingForFood { return true }
+        guard canAct, !isBusy, !concealed else { return false }
+        interlude(.idle, duration: .infinity)
+        waitingForFood = true
+        return true
+    }
+
+    func stopWaitingForFood() {
+        guard waitingForFood else { return }
+        finishAirAction()
     }
 
     // 藏起來（⌥F）：視窗收掉、不說話、時間暫停，顯示回來時從原本的地方接著做。
@@ -186,6 +217,7 @@ final class Pet {
         concealed = on
         speech.muted = on || battleHidden
         if on {
+            mountWindows.hide()
             window.orderOut(nil)
             closeCanopies()
         } else if travel != .away, !battleHidden {
@@ -201,6 +233,7 @@ final class Pet {
         battleHidden = on
         speech.muted = on || concealed
         if on {
+            mountWindows.hide()
             window.orderOut(nil)
         } else if !concealed, travel != .away {
             window.orderFrontRegardless()
@@ -303,6 +336,8 @@ final class Pet {
         action = newAction
         isInterlude = false
         syncDancing = false
+        waitingForFood = false
+        view.fileFood = nil
         afterInterlude = nil
         walkTarget = nil
         afterWalk = nil
@@ -402,14 +437,22 @@ final class Pet {
 
         view.facingLeft = direction < 0
         let frame = currentFrame()
-        view.show(action, frame: frame)
+        let riding = isRiding
+        let mountFrame = !riding ? 0 : action == .walk || action == .run
+            ? 2 + Int(actionTime * (action == .run ? 12 : 7)) % 4 : Int(actionTime * 2) % 2
+        if riding {
+            view.show(.sit, frame: Int(actionTime * sprites.info(.sit).fps) % max(sprites.info(.sit).frames, 1))
+        } else {
+            view.show(action, frame: frame)
+        }
+        view.bob = riding ? MountArt.bobs[mountFrame] : 0
         // 砍中的那一格：通知 boss 被砍
         if action == .attack {
             if frame == Self.attackImpactFrame, lastAttackFrame != frame { onAttackHit?() }
             lastAttackFrame = frame
         }
         // 位置沒變就不要動視窗：每次 setFrameOrigin 都要通知系統的視窗伺服器，站著不動時每秒 20 次都是白做。
-        let origin = NSPoint(x: posX, y: posY)
+        let origin = NSPoint(x: posX, y: posY + lift)
         // 跟「上次自己擺的位置」比，不跟 window.frame 比：系統可能把視窗座標取整，比 window.frame 會一直以為有動。
         // 別的地方直接搬過視窗（被拖、出門回家）的話，window.frame 會和上次擺的不一樣，也要再擺一次。
         let moved = origin != placedOrigin || window.frame.origin != placedFrameOrigin
@@ -417,6 +460,11 @@ final class Pet {
             window.setFrameOrigin(origin)
             placedOrigin = origin
             placedFrameOrigin = window.frame.origin
+        }
+        if riding, let mount {
+            mountWindows.show(mount, frame: mountFrame, facingLeft: direction < 0, on: window)
+        } else {
+            mountWindows.hide()
         }
         if action == .parachute || canopy.isVisible { canopy.setOpen(action == .parachute, above: window.frame) }
         if window.frame != followedFrame {
@@ -436,8 +484,7 @@ final class Pet {
     private func updateGroundAction(t: CGFloat, minX: CGFloat, maxX: CGFloat) {
         if travel != .none { return updateTravel(t: t, minX: minX, maxX: maxX) }
         if let target = walkTarget {
-            let speed = action == .run ? tuning.runSpeed : tuning.walkSpeed
-            posX += speed * direction * t
+            posX += moveSpeed * direction * t
             if (target - posX) * direction <= 0 {
                 posX = target
                 direction = walkFacing
@@ -449,10 +496,8 @@ final class Pet {
             return
         }
         switch action {
-        case .walk:
-            posX += tuning.walkSpeed * direction * t
-        case .run:
-            posX += tuning.runSpeed * direction * t
+        case .walk, .run:
+            posX += moveSpeed * direction * t
         case .jump:
             if let landedAt {
                 // 落地緩衝結束
@@ -476,6 +521,11 @@ final class Pet {
         // 走到邊界就轉向。
         if posX >= maxX { posX = maxX; direction = -1 }
         if posX <= minX { posX = minX; direction = 1 }
+        // 騎著坐騎走路時早一點轉身，牠的頭才不會跑出螢幕（只轉身，不把她拉回來）
+        if action == .walk || action == .run {
+            if direction > 0, posX >= maxX - overhang { direction = -1 }
+            else if direction < 0, posX <= minX + overhang { direction = 1 }
+        }
 
         if isInterlude, actionTime >= actionDuration {
             let done = afterInterlude
@@ -597,6 +647,7 @@ final class Pet {
 
     private func dragBegan() {
         guard travel == .none else { return }   // 出門 / 回家途中抓不住
+        posY += lift   // 從坐騎上被抓起來：從現在看到的高度開始
         isDragging = true
         vx = 0
         vy = 0
