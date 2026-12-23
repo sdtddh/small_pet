@@ -142,7 +142,7 @@ final class SpriteLibrary {
     private var cache: [String: [NSImage]] = [:]
 
     init() {
-        guard let shared = Bundle.module.url(forResource: "Resources", withExtension: nil) else {
+        guard let shared = Bundle.resources.url(forResource: "Resources", withExtension: nil) else {
             fatalError("找不到 Resources 資料夾，請先執行 swift Tools/generate-bunny.swift")
         }
         self.shared = shared
@@ -324,7 +324,7 @@ final class SpriteLibrary {
 
     // 不用載入角色也能讀道具圖（設定視窗的預覽用）。
     static func propImage(_ name: String) -> NSImage? {
-        Bundle.module.url(forResource: "Resources", withExtension: nil)
+        Bundle.resources.url(forResource: "Resources", withExtension: nil)
             .flatMap { NSImage(contentsOf: $0.appendingPathComponent("props/\(name).png")) }
     }
 

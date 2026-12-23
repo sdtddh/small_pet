@@ -145,6 +145,7 @@ Xcode 會把這個 Swift Package 當專案打開，按左上角 ▶︎ 就能跑
 | `Sources/SmallPet/Dungeon.swift` | 地下城清單、成功率、掉落物 |
 | `Sources/SmallPet/Mount.swift` | 坐騎：清單、累積機率、收藏存檔、畫在她前後的兩個小視窗 |
 | `Sources/SmallPet/SlotMachine.swift` | 每日拉霸：拉霸幣、押注、獎項機率、存檔、「拉霸」頁 |
+| `Sources/SmallPet/ResourceBundle.swift` | 找到圖片和台詞的資源包（打包後在 App 裡面、開發時在編譯資料夾） |
 | `Sources/SmallPet/JackpotTitle.swift` | 中大獎時疊在流星雨上的日文大字 |
 | `Sources/SmallPet/FileFeeding.swift` | 拖檔案餵她：哪些能吃、確認、移到垃圾桶、還原 |
 | `Sources/SmallPet/ScreenEffect.swift` / `UltimateEffect.swift` | 全螢幕特效的播放器和流星雨 / 角色必殺技 |

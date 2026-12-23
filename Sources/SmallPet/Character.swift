@@ -17,7 +17,7 @@ struct CharacterInfo: Decodable {
 enum Character {
     // 所有有 character.json 的角色，依 order（再依 id）排成選單順序。id 要跟資料夾名稱一樣。
     static let infos: [CharacterInfo] = {
-        guard let dir = Bundle.module.url(forResource: "Resources", withExtension: nil)?.appendingPathComponent("characters"),
+        guard let dir = Bundle.resources.url(forResource: "Resources", withExtension: nil)?.appendingPathComponent("characters"),
               let ids = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
         return ids.compactMap { id in
             (try? Data(contentsOf: dir.appendingPathComponent("\(id)/character.json")))

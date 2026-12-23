@@ -721,7 +721,7 @@ final class VocabCenter: ObservableObject {
     // MARK: - 載入與儲存
 
     private static func loadBuiltinDecks() -> [VocabDeck] {
-        guard let url = Bundle.module.url(forResource: "Resources", withExtension: nil)?
+        guard let url = Bundle.resources.url(forResource: "Resources", withExtension: nil)?
             .appendingPathComponent("shared/vocab/builtin_decks.json"),
               let data = try? Data(contentsOf: url),
               let raw = try? JSONDecoder().decode([BuiltinDeckFile].self, from: data) else {
