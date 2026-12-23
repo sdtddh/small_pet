@@ -102,7 +102,8 @@ final class PetView: NSView {
             let k = bounds.width / sprites.canvasSize.width
             for (slot, layer) in outfitLayers {
                 // 作戰武器（hand）只有在地下城打 boss 時才拿出來
-                let id = slot == "hand" && action != .attack ? nil : outfits[slot]
+                // 插畫角色沒有對應的服裝圖，一律不畫
+                let id = sprites.manifest.illustrated || (slot == "hand" && action != .attack) ? nil : outfits[slot]
                 if let outfit = id.flatMap(sprites.outfit), outfit.anchor != nil {
                     // 只畫一張的服裝（帽子、眼鏡…）：套上這一格的矩陣，跟著頭 / 上半身 / 手動
                     let shown = sprites.anchored(outfit, action, shownFrame)

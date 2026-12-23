@@ -72,6 +72,8 @@ struct Manifest {
     var defaultItems: [String: String]?     // 角色原本的樣子：部位 id → 物件 id
     var defaultLook: Look?                  // 角色原本的髮型 / 衣服
     var characterNames: [String: String]?   // 角色 id → 名字（顯示物件來源用）
+    // 插畫角色：每一格是一整張畫好的圖（body.png），沒有髮型 / 衣服圖層，身上的服裝也不畫出來。
+    var illustrated = false
 
     // 角色的 manifest.json。舊素材把服裝清單也寫在這裡；新素材的清單在 shared/items.json。
     private struct File: Decodable {
@@ -85,6 +87,7 @@ struct Manifest {
         let bodySlots: [Slot]?
         let defaultItems: [String: String]?
         let characterNames: [String: String]?
+        let illustrated: Bool?
     }
     // shared/items.json
     private struct Catalog: Decodable {
@@ -103,6 +106,11 @@ struct Manifest {
                          looks: catalog?.looks ?? file.looks, backFrames: file.backFrames, sheet: file.sheet,
                          bodySlots: catalog?.bodySlots ?? file.bodySlots, defaultItems: file.defaultItems,
                          defaultLook: nil, characterNames: file.characterNames)
+        if file.illustrated == true {
+            m.illustrated = true
+            m.looks = nil
+            m.bodySlots = nil
+        }
         if let defaults = info?.defaults {
             let bodySlotIDs = Set((m.bodySlots ?? []).map(\.id))
             m.defaultItems = defaults.filter { bodySlotIDs.contains($0.key) }.compactMapValues { $0 }
