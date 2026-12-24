@@ -1,6 +1,6 @@
 // BossWindow.swift —— 地下城的 boss：出發冒險時出現在她旁邊，讓她拿劍砍。
 //
-// 一個透明小視窗，上面是名字和血條，下面是 boss 的圖（Resources/props/boss_<地下城>_*.png）。
+// 一個透明小視窗，上面是名字和血條，下面是 boss 的圖（Resources/props/boss_<地下城>_*.png，插畫風是 boss_<地下城>_art_*.png）。
 // 血條跟著冒險的進度往下掉；她每砍中一刀，boss 換成被砍中的圖、往後晃一下、飄出傷害數字。
 // 冒險結束：贏了 boss 縮小淡出；輸了 boss 得意地晃一晃再淡出。
 // 點 boss：她多砍一刀，冒險時間少 1 秒（由 AppDelegate 處理，這裡只回報點擊、飄出「-1 秒」）。
@@ -37,8 +37,13 @@ final class BossWindow: NSWindow {
 
     // boss 的圖是面向左畫的；她在 boss 右邊時要翻過來。
     init(dungeon: Dungeon, sprites: SpriteLibrary, facingLeft: Bool) {
-        idleFrames = [sprites.prop("boss_\(dungeon.id)_idle_0"), sprites.prop("boss_\(dungeon.id)_idle_1")]
-        hitImage = sprites.prop("boss_\(dungeon.id)_hit")
+        // 畫風跟她一樣；沒有插畫圖的 boss 用經典的
+        func image(_ pose: String) -> NSImage? {
+            (ArtStyle.current == .illustrated ? sprites.prop("boss_\(dungeon.id)_art_\(pose)") : nil)
+                ?? sprites.prop("boss_\(dungeon.id)_\(pose)")
+        }
+        idleFrames = [image("idle_0"), image("idle_1")]
+        hitImage = image("hit")
         let size = NSSize(width: Self.artSize.width, height: Self.artSize.height + Self.barHeight)
         super.init(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         isOpaque = false

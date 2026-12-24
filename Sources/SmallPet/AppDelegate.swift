@@ -154,7 +154,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // 右鍵和選單列共用同一份選單。
     // 換角色會重開 App（等級、背包、衣櫃都是各角色分開的）。
     @objc private func switchCharacter(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
+        guard let person = sender.representedObject as? String else { return }
+        Character.switchTo(Character.id(of: person, style: .current) ?? person)   // 換人不換畫風
+    }
+
+    // 換畫風：同一個人換另一種畫法，boss 也跟著換。跟換角色一樣會重開 App，存檔不變。
+    @objc private func switchArtStyle(_ sender: NSMenuItem) {
+        guard let style = sender.representedObject as? ArtStyle,
+              let id = Character.id(of: Character.owner(of: Character.current), style: style) else { return }
         Character.switchTo(id)
     }
 
@@ -206,11 +213,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(actionItem)
 
         let characterMenu = NSMenu()
-        for character in Character.all {
+        for character in Character.people {
             let item = NSMenuItem(title: character.name, action: #selector(switchCharacter(_:)), keyEquivalent: "")
             item.representedObject = character.id
             item.target = self
-            item.state = Character.current == character.id ? .on : .off
+            item.state = Character.owner(of: Character.current) == character.id ? .on : .off
             characterMenu.addItem(item)
         }
         let characterItem = NSMenuItem(title: "角色", action: nil, keyEquivalent: "")
@@ -503,7 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                        : "有 \(failed) 個放不回去，還在垃圾桶裡")
     }
 
-    // MARK: - 全螢幕特效
+    // MARK: - 特效（全螢幕特效、畫風）
 
     // 選一個特效：馬上播放，之後 ⌥G 也播這個（打勾的那個）。
     private func makeScreenEffectMenuItem() -> NSMenuItem {
@@ -520,7 +527,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item.state = ScreenEffectKind.selected == kind ? .on : .off
             sub.addItem(item)
         }
-        let item = NSMenuItem(title: "全螢幕特效", action: nil, keyEquivalent: "")
+        sub.addItem(.separator())
+        let header = NSMenuItem(title: "人物和王的畫風", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        sub.addItem(header)
+        for style in ArtStyle.allCases {
+            let available = Character.id(of: Character.owner(of: Character.current), style: style) != nil
+            let item = NSMenuItem(title: style.name, action: available ? #selector(switchArtStyle(_:)) : nil, keyEquivalent: "")
+            item.representedObject = style
+            item.target = self
+            item.state = ArtStyle.current == style ? .on : .off
+            sub.addItem(item)
+        }
+        let item = NSMenuItem(title: "特效", action: nil, keyEquivalent: "")
         item.submenu = sub
         return item
     }

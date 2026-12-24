@@ -15,6 +15,15 @@ struct CharacterInfo: Decodable {
     let defaults: [String: String?]?   // 部位 → id：hair、clothes、ears、tail、earrings（null = 不戴）
 }
 
+// 畫風：人物和 boss 一起換（選單「特效」）。插畫風的人物是另一個角色資料夾（skinOf 指回原本的角色），
+// 所以現在是哪種畫風看目前的角色就知道，不另外存。
+enum ArtStyle: CaseIterable {
+    case classic, illustrated
+
+    var name: String { self == .classic ? "經典風" : "插畫風" }
+    @MainActor static var current: ArtStyle { Character.info(Character.current)?.skinOf == nil ? .classic : .illustrated }
+}
+
 enum Character {
     // 所有有 character.json 的角色，依 order（再依 id）排成選單順序。id 要跟資料夾名稱一樣。
     static let infos: [CharacterInfo] = {
@@ -36,6 +45,14 @@ enum Character {
 
     // 存檔算在哪個角色名下：插畫版算原本的角色，其他就是自己。
     static func owner(of id: String) -> String { info(id)?.skinOf ?? id }
+
+    // 選單列出的角色：每人一個，不分畫風。
+    static var people: [(id: String, name: String)] { all.filter { info($0.id)?.skinOf == nil } }
+
+    // 某個角色在某種畫風下的 id；沒有那種畫風就是 nil。
+    static func id(of person: String, style: ArtStyle) -> String? {
+        style == .classic ? person : infos.first { $0.skinOf == person }?.id
+    }
 
     private static let defaultsKey = "character"
 
