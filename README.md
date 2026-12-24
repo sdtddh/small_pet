@@ -51,7 +51,7 @@ xattr -dr com.apple.quarantine /Applications/SmallPet.app
 
 - **輔助使用**：「跟著你打字」要用。只偵測有沒有按鍵，不讀內容。更新 App 後若失效，移除 SmallPet 再重新加入
 - **行事曆**：行程提醒要用，只讀取、不修改
-- 所有角色共用同一份進度，各自記住穿什麼；存在 `~/Library/Application Support/SmallPet/`
+- 每個角色的進度分開，插畫版和原本的角色共用；存在 `~/Library/Application Support/SmallPet/`
 
 ## 開發
 

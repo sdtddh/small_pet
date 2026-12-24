@@ -1,5 +1,6 @@
 {
   "id": "amiya_art",
   "name": "阿米婭（插畫）",
-  "order": 5
+  "order": 5,
+  "skinOf": "amiya"
 }

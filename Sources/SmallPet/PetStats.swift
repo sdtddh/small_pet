@@ -5,7 +5,7 @@
 //   - 升到下一級需要「50 × 目前等級」XP，多出來的 XP 會留到下一級。
 //   - 戰鬥力 = 等級 × 10 + 身上服裝的加成。
 //   - 每天最多出門冒險 3 次（規則在 Dungeon.swift）。
-// 存檔是 ~/Library/Application Support/SmallPet/save.json，所有角色共用，重開 App 還在。
+// 存檔是 ~/Library/Application Support/SmallPet/save.json（其他角色是 save-<角色>.json，插畫版跟原本的角色共用），重開 App 還在。
 import Foundation
 
 struct GameState: Codable {
@@ -59,7 +59,7 @@ struct GameState: Codable {
         report = try c.decodeIfPresent(Report.self, forKey: .report)
     }
 
-    // 把各角色分開的舊存檔合成一份（見 SharedSave）：經驗值、零食加起來，服裝取聯集，
+    // 把同一個角色兩種外觀的舊存檔合成一份（見 CharacterSave）：經驗值、零食加起來，服裝取聯集，
     // 最近一天的餵食 / 出門次數取用掉最多的。
     static func merged(_ saves: [GameState]) -> GameState {
         var all = GameState()
@@ -73,7 +73,7 @@ struct GameState: Codable {
         all.runDay = saves.map(\.runDay).max() ?? ""
         all.runsUsed = saves.filter { $0.runDay == all.runDay }.map(\.runsUsed).max() ?? 0
         for id in saves.flatMap(\.unlocked) where !all.unlocked.contains(id) { all.unlocked.append(id) }
-        // 同時只能有一場冒險：留目前角色的（排最前面），其他場各換成一包零食
+        // 同時只能有一場冒險：留正在用的外觀那場（排最前面），其他場各換成一包零食
         let runs = saves.compactMap(\.run)
         all.run = runs.first
         all.snacks = saves.reduce(0) { $0 + $1.snacks } + max(runs.count - 1, 0)
@@ -104,7 +104,7 @@ final class PetStats: ObservableObject {
     private let saveURL: URL
 
     init() {
-        saveURL = SharedSave.url("save", dates: .iso8601, combine: GameState.merged)
+        saveURL = CharacterSave.url("save", dates: .iso8601, combine: GameState.merged)
         if let data = try? Data(contentsOf: saveURL),
            let saved = try? Self.decoder.decode(GameState.self, from: data) {
             state = saved

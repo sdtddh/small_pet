@@ -1,5 +1,6 @@
 {
   "id": "kyaru_art",
   "name": "凱留（插畫）",
-  "order": 4
+  "order": 4,
+  "skinOf": "kyaru"
 }

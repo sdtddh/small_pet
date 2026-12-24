@@ -1,5 +1,6 @@
 {
   "id": "rim_art",
   "name": "理芽（插畫）",
-  "order": 6
+  "order": 6,
+  "skinOf": "rim"
 }

@@ -1,7 +1,7 @@
 // Character.swift —— 可以切換的角色。
 //
 // 每個角色有自己的資料夾 Resources/characters/<id>/（character.json、臉、manifest.json、phrases.json），
-// 自己記住穿什麼。等級、背包、地下城、坐騎、拉霸共用一份存檔（見 SharedSave）。髮型、衣服、服裝（Resources/shared）和家具（Resources/props）大家共用。
+// 自己的存檔（等級、背包、地下城、坐騎、拉霸，見 CharacterSave）和自己的衣櫃。髮型、衣服、服裝（Resources/shared）和家具（Resources/props）大家共用。
 // 新增角色：建資料夾、寫 character.json，App 會自動掃到。
 // 切換角色時 App 會自動重開，所有東西重新載入成新角色的。
 import AppKit
@@ -11,6 +11,7 @@ struct CharacterInfo: Decodable {
     let id: String
     let name: String
     let order: Int?
+    let skinOf: String?                // 這是哪個角色的另一種外觀（插畫版）：跟那個角色共用存檔
     let defaults: [String: String?]?   // 部位 → id：hair、clothes、ears、tail、earrings（null = 不戴）
 }
 
@@ -32,6 +33,9 @@ enum Character {
     }()
 
     static func info(_ id: String) -> CharacterInfo? { infos.first { $0.id == id } }
+
+    // 存檔算在哪個角色名下：插畫版算原本的角色，其他就是自己。
+    static func owner(of id: String) -> String { info(id)?.skinOf ?? id }
 
     private static let defaultsKey = "character"
 

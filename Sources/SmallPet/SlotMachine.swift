@@ -5,7 +5,7 @@
 //   - 額外出門次數不會過期，每天的次數用完才扣。
 //
 // 按下去就先扣幣、發獎、存檔，再播動畫：中途關掉 App 不會少拿，也不能重抽。
-// 所有角色共用一份，存在 slots.json。跟坐騎一樣不放進 save.json，
+// 每個角色各自一份，存在 slots.json（其他角色 slots-<角色>.json）。跟坐騎一樣不放進 save.json，
 // 舊版 App 才不會把它洗掉。
 import AppKit
 import SwiftUI
@@ -79,7 +79,7 @@ final class SlotMachine: ObservableObject {
     private var timer: Timer?
 
     init(today: String = PetStats.today()) {
-        saveURL = SharedSave.url("slots") { (saves: [State]) in
+        saveURL = CharacterSave.url("slots") { (saves: [State]) in
             State(coins: saves.reduce(0) { $0 + $1.coins }, extraRuns: saves.reduce(0) { $0 + $1.extraRuns },
                   lastDay: saves.map(\.lastDay).max() ?? "")
         }

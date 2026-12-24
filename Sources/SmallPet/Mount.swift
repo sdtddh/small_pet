@@ -3,9 +3,9 @@
 // 每個地下城一隻（id 跟地下城一樣），是那裡的王的 Q 版。機率的數字在 Dungeon.swift：
 //   - 每挑戰一次（輸贏都算）下次的機率就高一點，到上限為止；打贏才抽。
 //   - 挑戰到保底次數之後，下一次打贏一定拿到。
-// 跟服裝、零食分開抽，不加戰鬥力。所有角色共用。
+// 跟服裝、零食分開抽，不加戰鬥力。每個角色各自收集。
 //
-// 存在自己的檔案 mounts.json，不放進 save.json：
+// 存在自己的檔案 mounts.json（其他角色 mounts-<角色>.json），不放進 save.json：
 // 舊版 App 讀寫 save.json 時會丟掉不認識的欄位，分開放才不會被洗掉。
 import AppKit
 
@@ -51,7 +51,7 @@ final class Stable: ObservableObject {
     private let saveURL: URL
 
     init() {
-        saveURL = SharedSave.url("mounts") { (saves: [State]) in
+        saveURL = CharacterSave.url("mounts") { (saves: [State]) in
             var all = State()
             for s in saves {
                 all.attempts.merge(s.attempts, uniquingKeysWith: +)
