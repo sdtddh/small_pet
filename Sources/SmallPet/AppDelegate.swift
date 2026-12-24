@@ -327,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         switch reminder.kind {
         case .focusDone: pet.interlude(.dance, duration: 2.5)
-        case .water: pet.interlude(.eat, duration: 2)
+        case .water: pet.interlude(.eat, duration: 2, food: .drink)
         case .breakDone: pet.interlude(.idle, duration: 1)
         case .countdown, .alarm, .calendar: pet.perform(.jump)
         }
@@ -372,7 +372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func cancelCountdown() { reminders.cancelCountdown(); reminders.onTick?() }
     @objc private func drankWater() {
         reminders.drankWater()
-        if !pet.concealed, pet.travel == .none, pet.canAct, !pet.isBusy { pet.interlude(.eat, duration: 2) }
+        if !pet.concealed, pet.travel == .none, pet.canAct, !pet.isBusy { pet.interlude(.eat, duration: 2, food: .drink) }
         pet.speech.sayText("今天第 \(reminders.cupsToday) 杯 💧")
     }
 
@@ -744,13 +744,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    // 走到時鐘（番茄或南瓜）旁邊澆水。澆水壺的蓮蓬頭在她視窗左邊算起 98 點的地方（面向右時）。
+    // 走到時鐘（番茄或南瓜）旁邊澆水。水落在她視窗左邊算起 98 點的地方（面向右時），插畫角色是 88 點。
     // 站在植物左邊、面向右澆；左邊沒位置的話站到右邊、面向左澆。水落在哪裡看外觀（ClockLook.waterSpots）。
     private func waterPlant() {
         guard let visible = NSScreen.main?.visibleFrame else { return }
         let clock = scenery.clock
         let spots = ClockLook.current.waterSpots
-        let spout: CGFloat = 98
+        let spout: CGFloat = sprites.manifest.illustrated ? 88 : 98
         let width = pet.window.frame.width
         var x = clock.x + spots.left - spout
         var facing: CGFloat = 1

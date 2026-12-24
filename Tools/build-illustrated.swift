@@ -4,10 +4,12 @@
 //     swiftc -O Tools/build-illustrated.swift -o /tmp/build-illustrated
 //     /tmp/build-illustrated art/kyaru_art.json [Resources 資料夾]
 //
-// 動作表：4 x 2 格、純綠色 (#00FF00) 背景，由左到右、由上到下是第 0～7 格，每格一張全身圖，不能超出格子。
+// 動作表：每列 4 格、純綠色 (#00FF00) 背景，由左到右、由上到下是第 0、1、2… 格，每格一張全身圖，不能超出格子。
 // 設定檔（art/<角色>.json）：
 //   id       角色資料夾名稱
-//   sheets   動作表：file 圖檔（跟設定檔同一個資料夾）、head 兩耳尖的距離（像素，用來把每張表縮放成一樣大的頭）
+//   noGreen  角色身上完全沒有綠色（眼睛也不是）就填 true：整張圖殘留的綠都去掉
+//   sheets   動作表：file 圖檔（跟設定檔同一個資料夾）、head 兩耳尖的距離（像素，用來把每張表縮放成一樣大的頭；
+//            不是貓耳的角色就填 82.5 ÷ 想要的縮放倍率）、rows 有幾列（沒寫是 2）
 //   actions  每個動作：
 //     sheet、frames  用哪張表的哪幾格（可以重複，重複就是停久一點）
 //     x              身體中心在格子裡的 x（像素），會對到畫布中間
@@ -15,17 +17,20 @@
 //     bob            0 = 每格都腳踩地；1 = 完全照圖上的高低（跑步騰空）；中間值是折衷
 //     lift、shift    整個動作往上 / 往右移幾點（坐在凳子上、躺在床上）
 //     flip           左右翻轉
+//     straps         降落傘的繩子：格號 → 兩隻手在格子裡的位置 [[x, y], [x, y]]（左、右；y 從上往下），一路畫到畫布頂端接上傘
 //
 // 每一格都直接用畫好的圖，只做等比例縮放和平移，不旋轉、不拉長壓扁（插畫一變形就很詭異）。
 import AppKit
 
 struct Config: Decodable {
-    struct Sheet: Decodable { let file: String; let head: Double }
+    struct Sheet: Decodable { let file: String; let head: Double; let rows: Int? }
     struct Action: Decodable {
         let sheet: String; let frames: [Int]; let x: Double; let fps: Double
         let loop: Bool?; let bob: Double?; let lift: Double?; let shift: Double?; let flip: Bool?
+        let straps: [String: [[Double]]]?
     }
     let id: String
+    let noGreen: Bool?
     let sheets: [String: Sheet]
     let actions: [String: Action]
 }
@@ -42,12 +47,12 @@ try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let info = CGImageAlphaInfo.premultipliedLast.rawValue
 
-// MARK: - 讀圖、去綠幕、切成 8 格
+// MARK: - 讀圖、去綠幕、切成一格一格
 
 // 一格：image 是整個格子大小（位置照原圖），bottom 是最低的不透明像素離格子上緣多遠
 struct Pose { let image: CGImage; let bottom: Int }
 
-func loadSheet(_ url: URL) -> [Pose] {
+func loadSheet(_ url: URL, rows: Int) -> [Pose] {
     guard let srcImage = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
         fail("讀不到 \(url.path)")
     }
@@ -97,7 +102,7 @@ func loadSheet(_ url: URL) -> [Pose] {
         if isBG[i] { alpha[i] = 0; continue }
         // 白色的部分（尾巴尖端）染到的淡綠：不管離背景多遠都去掉。眼睛的紅、藍沒有這麼亮，不受影響。
         if min(px[i * 4], px[i * 4 + 2]) > 150, greenness(i) > 8 { px[i * 4 + 1] = max(px[i * 4], px[i * 4 + 2]) }
-        guard dist[i] <= 6 else { continue }
+        guard dist[i] <= 6 || config.noGreen == true else { continue }
         let g = greenness(i)
         guard g > 12 else { continue }
         if dist[i] <= 2 { alpha[i] = UInt8(max(0, min(255, 255 - (g - 12) * 255 / 60))) }
@@ -110,8 +115,8 @@ func loadSheet(_ url: URL) -> [Pose] {
         px[i * 4 + 3] = alpha[i]
     }
     let whole = src.makeImage()!
-    let w = W / 4, h = H / 2
-    return (0..<8).map { k in
+    let w = W / 4, h = H / rows
+    return (0..<(4 * rows)).map { k in
         let x0 = (k % 4) * w, y0 = (k / 4) * h
         var bottom = 0
         for y in 0..<h { for x in 0..<w where alpha[(y0 + y) * W + x0 + x] > 128 {
@@ -122,7 +127,7 @@ func loadSheet(_ url: URL) -> [Pose] {
     }
 }
 
-let sheets = config.sheets.mapValues { loadSheet(configURL.deletingLastPathComponent().appendingPathComponent($0.file)) }
+let sheets = config.sheets.mapValues { loadSheet(configURL.deletingLastPathComponent().appendingPathComponent($0.file), rows: $0.rows ?? 2) }
 
 // MARK: - 組每一格
 
@@ -130,8 +135,13 @@ let cell = 224                  // 跟向量角色一樣：112 點畫布、2 倍
 let groundPx = 8.0              // 腳底離畫布底部 4 點
 let headPx = 82.5               // 兩耳尖的距離；這個大小時站姿高約 94 點，舉手跳起來也不會超出畫布
 
-let order = ["idle", "walk", "run", "jump", "sit", "sleep", "fall", "dragged", "dance", "parachute", "eat", "typing", "bed", "water", "attack"]
-for name in order where config.actions[name] == nil { fail("設定檔少了動作 \(name)") }
+let required = ["idle", "walk", "run", "jump", "sit", "sleep", "fall", "dragged", "dance", "parachute", "eat", "typing", "bed", "water", "attack"]
+// 可有可無：站著吃檔案、吃資料夾、喝水。跟 eat 同時播，所以格數要一樣。
+let extras = ["eat_paper", "eat_folder", "eat_drink"].filter { config.actions[$0] != nil }
+for name in extras where config.actions[name]!.frames.count != config.actions["eat"]?.frames.count { fail("\(name) 的格數要跟 eat 一樣") }
+for name in required where config.actions[name] == nil { fail("設定檔少了動作 \(name)") }
+
+let order = required + extras
 
 struct ActionInfo: Codable { let frames: Int; let fps: Double; let loop: Bool }
 var start: [String: Int] = [:]
@@ -161,7 +171,16 @@ for name in order {
         let h = Double(p.image.height), w = Double(p.image.width)
         sheet.saveGState()
         sheet.clip(to: CGRect(origin: origin, size: CGSize(width: cell, height: cell)))
-        sheet.translateBy(x: origin.x + Double(cell) / 2 + (a.shift ?? 0) * 2, y: origin.y + groundPx + (a.lift ?? 0) * 2 + air)
+        let foot = CGPoint(x: origin.x + Double(cell) / 2 + (a.shift ?? 0) * 2, y: origin.y + groundPx + (a.lift ?? 0) * 2 + air)
+        // 繩子先畫，手蓋在上面。頂端的位置、粗細、顏色要跟 generate-bunny.swift 的降落傘一致（strapTop：中線左右各 28 點）。
+        for (hand, side) in zip(a.straps?[String(k)] ?? [], [-1.0, 1.0]) {
+            sheet.move(to: CGPoint(x: foot.x + (hand[0] - a.x) * scale, y: foot.y + (Double(p.bottom) - hand[1]) * scale))
+            sheet.addLine(to: CGPoint(x: origin.x + Double(cell) / 2 + side * 56, y: origin.y + Double(cell)))
+            sheet.setStrokeColor(CGColor(srgbRed: 0x2B / 255.0, green: 0x22 / 255.0, blue: 0x30 / 255.0, alpha: 1))
+            sheet.setLineWidth(2.6)
+            sheet.strokePath()
+        }
+        sheet.translateBy(x: foot.x, y: foot.y)
         sheet.scaleBy(x: a.flip == true ? -scale : scale, y: scale)
         sheet.draw(p.image, in: CGRect(x: -a.x, y: -(h - 1 - Double(p.bottom)), width: w, height: h))
         sheet.restoreGState()

@@ -131,6 +131,7 @@ struct Manifest {
 enum FileFood: String {
     case paper      // 檔案
     case folder     // 資料夾
+    case drink      // 喝水（只有插畫角色有圖，其他角色照舊啃胡蘿蔔）
 }
 
 // 目前選的外觀：髮型 id + 衣服 id。
@@ -216,7 +217,20 @@ final class SpriteLibrary {
 
     // 拖檔案餵她時，最上面那層（舉高的手和手上的東西）改用這張：looks/clothes/<衣服>/eat_<food>.png，格子橫排成一列。
     // 素材沒有這張圖就回傳 nil，照舊吃胡蘿蔔。
+    // 插畫角色只有一層，回傳的是站著吃的整張圖（manifest 的 eat_<food>）；還沒畫的話就站著，不要懸空坐著拿叉子。
     func fileFoodLayer(_ look: Look, _ food: FileFood, _ frame: Int) -> NSImage? {
+        if manifest.illustrated {
+            let name = "eat_\(food.rawValue)", key = "body/\(name)"
+            if cache[key] == nil, let sheet = manifest.sheet, let start = sheet.start[name], let body = sheetImage("body") {
+                cache[key] = (start..<start + (manifest.actions[name]?.frames ?? 0)).compactMap { i in
+                    body.cropping(to: CGRect(x: i % sheet.columns * sheet.cell, y: i / sheet.columns * sheet.cell,
+                                             width: sheet.cell, height: sheet.cell))
+                        .map { NSImage(cgImage: $0, size: NSSize(width: sheet.cell, height: sheet.cell)) }
+                }
+            }
+            guard let frames = cache[key], !frames.isEmpty else { return bodyFrame(.idle, 0) }
+            return frames[frame % frames.count]
+        }
         guard manifest.bodySlots != nil, let cell = manifest.sheet?.cell else { return nil }
         let folder = "looks/clothes/\(look.clothes)/eat_\(food.rawValue)"
         if cache[folder] == nil {

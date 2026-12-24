@@ -7,7 +7,7 @@
     },
     "bed" : {
       "fps" : 1,
-      "frames" : 6,
+      "frames" : 4,
       "loop" : true
     },
     "dance" : {
@@ -16,11 +16,26 @@
       "loop" : true
     },
     "dragged" : {
-      "fps" : 3,
+      "fps" : 2,
       "frames" : 2,
       "loop" : true
     },
     "eat" : {
+      "fps" : 3,
+      "frames" : 5,
+      "loop" : true
+    },
+    "eat_drink" : {
+      "fps" : 3,
+      "frames" : 5,
+      "loop" : true
+    },
+    "eat_folder" : {
+      "fps" : 3,
+      "frames" : 5,
+      "loop" : true
+    },
+    "eat_paper" : {
       "fps" : 3,
       "frames" : 5,
       "loop" : true
@@ -41,8 +56,8 @@
       "loop" : false
     },
     "parachute" : {
-      "fps" : 3,
-      "frames" : 4,
+      "fps" : 2,
+      "frames" : 2,
       "loop" : true
     },
     "run" : {
@@ -72,7 +87,7 @@
     },
     "water" : {
       "fps" : 3,
-      "frames" : 4,
+      "frames" : 10,
       "loop" : true
     }
   },
@@ -88,11 +103,14 @@
     "cell" : 224,
     "columns" : 8,
     "start" : {
-      "attack" : 91,
-      "bed" : 81,
+      "attack" : 93,
+      "bed" : 79,
       "dance" : 50,
       "dragged" : 48,
-      "eat" : 68,
+      "eat" : 66,
+      "eat_drink" : 109,
+      "eat_folder" : 104,
+      "eat_paper" : 99,
       "fall" : 46,
       "idle" : 0,
       "jump" : 22,
@@ -100,9 +118,9 @@
       "run" : 18,
       "sit" : 26,
       "sleep" : 40,
-      "typing" : 73,
+      "typing" : 71,
       "walk" : 10,
-      "water" : 87
+      "water" : 83
     }
   }
 }

@@ -20,6 +20,18 @@
     "dance": {
       "file": "kyaru_sheet6.png",
       "head": 139
+    },
+    "air": {
+      "file": "kyaru_sheet7.png",
+      "head": 134
+    },
+    "tools": {
+      "file": "kyaru_sheet8.png",
+      "head": 137
+    },
+    "snack": {
+      "file": "kyaru_sheet9.png",
+      "head": 137
     }
   },
   "actions": {
@@ -63,16 +75,18 @@
       "fps": 1
     },
     "fall": {
-      "sheet": "run",
-      "frames": [6, 5],
-      "x": 181,
-      "fps": 5
+      "sheet": "air",
+      "frames": [4, 5],
+      "x": 156,
+      "fps": 5,
+      "bob": 1
     },
     "dragged": {
-      "sheet": "run",
-      "frames": [6, 5],
-      "x": 181,
-      "fps": 3
+      "sheet": "air",
+      "frames": [2, 3],
+      "x": 183,
+      "fps": 2,
+      "bob": 1
     },
     "dance": {
       "sheet": "dance",
@@ -81,10 +95,14 @@
       "fps": 7
     },
     "parachute": {
-      "sheet": "run",
-      "frames": [6, 6, 5, 5],
-      "x": 181,
-      "fps": 3
+      "sheet": "air",
+      "frames": [6, 7],
+      "x": 178,
+      "fps": 2,
+      "straps": {
+        "6": [[96, 146], [261, 148]],
+        "7": [[96, 148], [259, 148]]
+      }
     },
     "eat": {
       "sheet": "seat",
@@ -101,24 +119,41 @@
       "lift": -3.5
     },
     "bed": {
-      "sheet": "rest",
-      "frames": [6, 6, 6, 6, 6, 7],
-      "x": 174,
+      "sheet": "air",
+      "frames": [0, 0, 1, 1],
+      "x": 165,
       "fps": 1,
-      "flip": true,
       "lift": 10
     },
     "water": {
-      "sheet": "rest",
-      "frames": [0, 1, 3, 1],
-      "x": 180,
+      "sheet": "tools",
+      "frames": [0, 1, 2, 2, 2, 3, 3, 3, 2, 1],
+      "x": 170,
       "fps": 3
     },
     "attack": {
-      "sheet": "dance",
-      "frames": [3, 3, 2, 2, 2, 3],
+      "sheet": "tools",
+      "frames": [4, 5, 5, 6, 7, 7],
       "x": 168,
       "fps": 9
+    },
+    "eat_paper": {
+      "sheet": "snack",
+      "frames": [0, 1, 1, 2, 2],
+      "x": 170,
+      "fps": 3
+    },
+    "eat_folder": {
+      "sheet": "snack",
+      "frames": [3, 4, 4, 5, 5],
+      "x": 170,
+      "fps": 3
+    },
+    "eat_drink": {
+      "sheet": "snack",
+      "frames": [6, 6, 6, 7, 7],
+      "x": 170,
+      "fps": 3
     }
   }
 }

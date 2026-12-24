@@ -1,0 +1,155 @@
+{
+  "id": "amiya_art",
+  "noGreen": true,
+  "sheets": {
+    "calm": {
+      "file": "amiya_pack1.png",
+      "head": 98.2,
+      "rows": 4
+    },
+    "move": {
+      "file": "amiya_pack2.png",
+      "head": 97.1,
+      "rows": 4
+    },
+    "show": {
+      "file": "amiya_pack3.png",
+      "head": 95.4,
+      "rows": 4
+    },
+    "tools": {
+      "file": "amiya_sheet8.png",
+      "head": 138.2
+    },
+    "snack": {
+      "file": "amiya_sheet9.png",
+      "head": 138.2
+    }
+  },
+  "actions": {
+    "idle": {
+      "sheet": "calm",
+      "frames": [0, 1, 3, 1, 0, 1, 3, 2, 3, 1],
+      "x": 129,
+      "fps": 3
+    },
+    "walk": {
+      "sheet": "calm",
+      "frames": [8, 9, 10, 11, 12, 13, 14, 15],
+      "x": 129,
+      "fps": 10,
+      "bob": 0.5
+    },
+    "run": {
+      "sheet": "move",
+      "frames": [0, 1, 2, 3],
+      "x": 134,
+      "fps": 10,
+      "bob": 1
+    },
+    "jump": {
+      "sheet": "move",
+      "frames": [4, 5, 6, 7],
+      "x": 138,
+      "fps": 0,
+      "loop": false
+    },
+    "sit": {
+      "sheet": "calm",
+      "frames": [4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5],
+      "x": 128,
+      "fps": 2
+    },
+    "sleep": {
+      "sheet": "calm",
+      "frames": [6, 6, 6, 6, 6, 7],
+      "x": 141,
+      "fps": 1
+    },
+    "fall": {
+      "sheet": "show",
+      "frames": [12, 13],
+      "x": 127,
+      "fps": 5,
+      "bob": 1
+    },
+    "dragged": {
+      "sheet": "show",
+      "frames": [10, 11],
+      "x": 127,
+      "fps": 2,
+      "bob": 1
+    },
+    "dance": {
+      "sheet": "show",
+      "frames": [0, 1, 2, 1, 0, 1, 2, 3, 4, 5, 6, 7, 7, 7],
+      "x": 129,
+      "fps": 7
+    },
+    "parachute": {
+      "sheet": "show",
+      "frames": [14, 15],
+      "x": 128,
+      "fps": 2,
+      "straps": {
+        "14": [[76, 111],
+          [183, 111]
+        ],
+        "15": [[71, 111],
+          [179, 111]
+        ]
+      }
+    },
+    "eat": {
+      "sheet": "move",
+      "frames": [8, 9, 10, 11, 11],
+      "x": 131,
+      "fps": 3,
+      "lift": -3.5
+    },
+    "typing": {
+      "sheet": "move",
+      "frames": [12, 13, 14, 13, 12, 13, 14, 15],
+      "x": 131,
+      "fps": 6,
+      "lift": -3.5
+    },
+    "bed": {
+      "sheet": "show",
+      "frames": [8, 8, 9, 9],
+      "x": 125,
+      "fps": 1,
+      "lift": 10
+    },
+    "water": {
+      "sheet": "tools",
+      "frames": [0, 1, 2, 2, 2, 3, 3, 3, 2, 1],
+      "x": 163,
+      "fps": 3
+    },
+    "attack": {
+      "sheet": "tools",
+      "frames": [4, 5, 5, 6, 7, 7],
+      "x": 163,
+      "fps": 9
+    },
+    "eat_paper": {
+      "sheet": "snack",
+      "frames": [0, 1, 1, 2, 2],
+      "x": 163,
+      "fps": 3
+    },
+    "eat_folder": {
+      "sheet": "snack",
+      "frames": [3, 4, 4, 5, 5],
+      "x": 163,
+      "fps": 3
+    },
+    "eat_drink": {
+      "sheet": "snack",
+      "frames": [6, 6, 6, 7, 7],
+      "x": 163,
+      "fps": 3
+    }
+  }
+}

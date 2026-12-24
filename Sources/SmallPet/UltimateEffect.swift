@@ -14,11 +14,11 @@ struct UltimateStyle {
 
     static func of(_ character: String) -> UltimateStyle {
         switch character {
-        case "rim":
+        case "rim", "rim_art":
             .init(name: "終章共鳴", main: rgb(0x2B2FA8), light: rgb(0x8FA8FF), burst: .soundWaves)
         case "kyaru", "kyaru_art":
             .init(name: "翠雷喵喵爆", main: rgb(0x4B2A7A), light: rgb(0x9BF25A), burst: .magicCircle)
-        case "amiya":
+        case "amiya", "amiya_art":
             .init(name: "蒼晶連斬", main: rgb(0x0E4A6E), light: rgb(0x6FE3FF), burst: .crystals)
         default:
             .init(name: "全力一擊", main: rgb(0x7A2A3A), light: rgb(0xFFD37A), burst: .crystals)
