@@ -1,7 +1,7 @@
 // Character.swift —— 可以切換的角色。
 //
 // 每個角色有自己的資料夾 Resources/characters/<id>/（character.json、臉、manifest.json、phrases.json），
-// 自己的存檔（等級、背包、地下城）和自己的衣櫃。髮型、衣服、服裝（Resources/shared）和家具（Resources/props）大家共用。
+// 自己記住穿什麼。等級、背包、地下城、坐騎、拉霸共用一份存檔（見 SharedSave）。髮型、衣服、服裝（Resources/shared）和家具（Resources/props）大家共用。
 // 新增角色：建資料夾、寫 character.json，App 會自動掃到。
 // 切換角色時 App 會自動重開，所有東西重新載入成新角色的。
 import AppKit
@@ -63,7 +63,7 @@ enum Character {
         }
     }
 
-    // 阿米婭是原本就有的角色，沿用舊的存檔名稱，升級後進度不會不見。
+    // 阿米婭是原本就有的角色，沿用舊的存檔名稱（不加角色 id），升級後不會不見。
     static var isOriginal: Bool { current == all[0].id }
 
     // 換角色：記下來，然後重開 App。

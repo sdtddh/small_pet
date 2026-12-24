@@ -51,7 +51,7 @@ xattr -dr com.apple.quarantine /Applications/SmallPet.app
 
 - **輔助使用**：「跟著你打字」要用。只偵測有沒有按鍵，不讀內容。更新 App 後若失效，移除 SmallPet 再重新加入
 - **行事曆**：行程提醒要用，只讀取、不修改
-- 每個角色的進度分開存在 `~/Library/Application Support/SmallPet/`
+- 所有角色共用同一份進度，各自記住穿什麼；存在 `~/Library/Application Support/SmallPet/`
 
 ## 開發
 
@@ -70,5 +70,5 @@ swift Tools/generate-bunny.swift kyaru   # 重新產生素材（會覆蓋共用�
 
 ## 聲明
 
-非商業的粉絲同人作品，不包含官方圖片。素材由程式繪製，插畫版凱留的原圖由 AI 生成。
+非商業的粉絲同人作品，不包含官方圖片。素材由程式繪製，插畫版角色的原圖由 AI 生成。
 角色版權：阿米婭屬於 Hypergryph / Yostar，理芽屬於 KAMITSUBAKI STUDIO / KTB，凱留屬於 Cygames。

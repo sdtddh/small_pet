@@ -5,7 +5,7 @@
 //   - 升到下一級需要「50 × 目前等級」XP，多出來的 XP 會留到下一級。
 //   - 戰鬥力 = 等級 × 10 + 身上服裝的加成。
 //   - 每天最多出門冒險 3 次（規則在 Dungeon.swift）。
-// 存檔是 ~/Library/Application Support/SmallPet/save.json（其他角色是 save-<角色>.json），重開 App 還在。
+// 存檔是 ~/Library/Application Support/SmallPet/save.json，所有角色共用，重開 App 還在。
 import Foundation
 
 struct GameState: Codable {
@@ -58,6 +58,29 @@ struct GameState: Codable {
         log = try c.decodeIfPresent([LogEntry].self, forKey: .log) ?? d.log
         report = try c.decodeIfPresent(Report.self, forKey: .report)
     }
+
+    // 把各角色分開的舊存檔合成一份（見 SharedSave）：經驗值、零食加起來，服裝取聯集，
+    // 最近一天的餵食 / 出門次數取用掉最多的。
+    static func merged(_ saves: [GameState]) -> GameState {
+        var all = GameState()
+        all.xp = saves.reduce(0) { sum, s in sum + s.xp + (1..<max(s.level, 1)).reduce(0) { $0 + PetStats.xpToNext(level: $1) } }
+        while all.xp >= PetStats.xpToNext(level: all.level) {
+            all.xp -= PetStats.xpToNext(level: all.level)
+            all.level += 1
+        }
+        all.feedDay = saves.map(\.feedDay).max() ?? ""
+        all.feedsUsed = saves.filter { $0.feedDay == all.feedDay }.map(\.feedsUsed).max() ?? 0
+        all.runDay = saves.map(\.runDay).max() ?? ""
+        all.runsUsed = saves.filter { $0.runDay == all.runDay }.map(\.runsUsed).max() ?? 0
+        for id in saves.flatMap(\.unlocked) where !all.unlocked.contains(id) { all.unlocked.append(id) }
+        // 同時只能有一場冒險：留目前角色的（排最前面），其他場各換成一包零食
+        let runs = saves.compactMap(\.run)
+        all.run = runs.first
+        all.snacks = saves.reduce(0) { $0 + $1.snacks } + max(runs.count - 1, 0)
+        all.log = Array(saves.flatMap(\.log).sorted { $0.date > $1.date }.prefix(PetStats.maxLog))
+        all.report = saves.compactMap(\.report).max { $0.date < $1.date }
+        return all
+    }
 }
 
 @MainActor
@@ -66,8 +89,8 @@ final class PetStats: ObservableObject {
     // 可以調整的數值。
     static let feedsPerDay = 2
     static let xpPerFeed = 20
-    static func xpToNext(level: Int) -> Int { 50 * level }
-    static let maxLog = 20
+    nonisolated static func xpToNext(level: Int) -> Int { 50 * level }
+    nonisolated static let maxLog = 20
 
     @Published private(set) var state: GameState
     // 服裝的戰鬥力加成（Wardrobe 提供：每個部位擁有的最強服裝）。不用存：拿到新服裝時 state 會變，畫面自然重算。
@@ -81,10 +104,7 @@ final class PetStats: ObservableObject {
     private let saveURL: URL
 
     init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("SmallPet", isDirectory: true)
-        // 每個角色各自練等；第一個角色沿用舊檔名。
-        saveURL = dir.appendingPathComponent(Character.isOriginal ? "save.json" : "save-\(Character.current).json")
+        saveURL = SharedSave.url("save", dates: .iso8601, combine: GameState.merged)
         if let data = try? Data(contentsOf: saveURL),
            let saved = try? Self.decoder.decode(GameState.self, from: data) {
             state = saved
