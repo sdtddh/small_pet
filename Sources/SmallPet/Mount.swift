@@ -4,6 +4,7 @@
 //   - 每挑戰一次（輸贏都算）下次的機率就高一點，到上限為止；打贏才抽。
 //   - 挑戰到保底次數之後，下一次打贏一定拿到。
 // 跟服裝、零食分開抽，不加戰鬥力。每個角色各自收集。
+// 騎著出發，地下城的時間會縮短（timeCut，越難拿到的減越多）；出發時就決定，中途換坐騎不影響。
 //
 // 存在自己的檔案 mounts.json（其他角色 mounts-<角色>.json），不放進 save.json：
 // 舊版 App 讀寫 save.json 時會丟掉不認識的欄位，分開放才不會被洗掉。
@@ -13,13 +14,16 @@ struct Mount: Identifiable {
     let id: String
     let name: String
     let lift: CGFloat   // 她騎著的時候視窗離地多高（產生器的 seat − 10）
+    let timeCut: Double // 騎著出發，地下城時間減少的比例
+
+    var timeCutText: String { "−\(Int((timeCut * 100).rounded()))%" }
 
     static let all: [Mount] = [
-        Mount(id: "meadow", name: "噗噗史萊姆", lift: 24),
-        Mount(id: "forest", name: "小樹鹿", lift: 38),
-        Mount(id: "castle", name: "闇夜小馬", lift: 39),
-        Mount(id: "temple", name: "星空幼龍", lift: 37),
-        Mount(id: "volcano", name: "小火鳳", lift: 37),
+        Mount(id: "meadow", name: "噗噗史萊姆", lift: 24, timeCut: 0.10),
+        Mount(id: "forest", name: "小樹鹿", lift: 38, timeCut: 0.15),
+        Mount(id: "castle", name: "闇夜小馬", lift: 39, timeCut: 0.20),
+        Mount(id: "temple", name: "星空幼龍", lift: 37, timeCut: 0.25),
+        Mount(id: "volcano", name: "小火鳳", lift: 37, timeCut: 0.30),
     ]
     static func find(_ id: String) -> Mount? { all.first { $0.id == id } }
 

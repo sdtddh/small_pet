@@ -13,6 +13,7 @@ struct GameState: Codable {
         var dungeonID: String
         var endsAt: Date
         var power: Int            // 出發時的戰鬥力（回來時用這個算成功率）
+        var seconds: TimeInterval?   // 這趟總共要多久（騎坐騎會變短）；舊存檔沒有
     }
     struct LogEntry: Codable, Identifiable {
         var date: Date
@@ -187,7 +188,8 @@ final class PetStats: ObservableObject {
         case noRunsLeft    // 今天出門次數用完了
     }
 
-    func startRun(_ dungeon: Dungeon) -> StartError? {
+    // timeCut：騎著的坐騎讓時間減少的比例（Mount.timeCut）。
+    func startRun(_ dungeon: Dungeon, timeCut: Double = 0) -> StartError? {
         guard state.run == nil else { return .busy }
         guard runsLeft > 0 else { return .noRunsLeft }
         let today = Self.today()
@@ -196,7 +198,8 @@ final class PetStats: ObservableObject {
             state.runsUsed = 0
         }
         if dailyRunsLeft > 0 { state.runsUsed += 1 } else { useExtraRun() }
-        state.run = GameState.Run(dungeonID: dungeon.id, endsAt: Date().addingTimeInterval(dungeon.duration), power: power)
+        let seconds = dungeon.duration * (1 - timeCut)
+        state.run = GameState.Run(dungeonID: dungeon.id, endsAt: Date().addingTimeInterval(seconds), power: power, seconds: seconds)
         save()
         return nil
     }

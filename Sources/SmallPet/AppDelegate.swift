@@ -424,7 +424,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for mount in Mount.all {
             let owned = stable.owns(mount.id)
             let place = Dungeon.find(mount.id)?.name ?? ""
-            let item = NSMenuItem(title: owned ? mount.name : "???（\(place)）", action: owned ? #selector(chooseMount(_:)) : nil, keyEquivalent: "")
+            let item = NSMenuItem(title: owned ? "\(mount.name)（地下城時間 \(mount.timeCutText)）" : "???（\(place)）", action: owned ? #selector(chooseMount(_:)) : nil, keyEquivalent: "")
             item.representedObject = mount.id
             item.target = self
             item.state = stable.riding?.id == mount.id ? .on : .off
@@ -772,7 +772,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func startRun(_ dungeon: Dungeon) {
         setEverythingConcealed(false)
         guard pet.canAct else { return }
-        switch stats.startRun(dungeon) {
+        switch stats.startRun(dungeon, timeCut: stable.riding?.timeCut ?? 0) {
         case .noRunsLeft?:
             pet.speech.say("tired")
         case .busy?:
@@ -886,7 +886,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let run = stats.run, let dungeon = Dungeon.find(run.dungeonID) else { return }
         let remaining = run.endsAt.timeIntervalSinceNow
-        boss.update(progress: 1 - remaining / dungeon.duration, time: CACurrentMediaTime())
+        boss.update(progress: 1 - remaining / (run.seconds ?? dungeon.duration), time: CACurrentMediaTime())
     }
 
     // 試打時間到：用跟真的冒險一樣的成功率算勝負，只講結果，不給東西。

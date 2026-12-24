@@ -286,9 +286,7 @@ struct StatusView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(dungeon.name)・\(dungeon.bossName)").font(.title3.bold())
-                        Text("建議戰力 \(dungeon.recommendedPower)・\(Int(dungeon.minutes)) 分鐘")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+                        timeLine(dungeon)
                         outcomeLine(dungeon)
                         lootLine(dungeon)
                         mountLine(dungeon)
@@ -307,7 +305,7 @@ struct StatusView: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.gray.opacity(0.08)))
             }
 
-            Text("成功可能拿到新服裝（不會重複）或零食，另外還會抽一次坐騎；失敗沒有戰利品，但挑戰次數照算，次數越多坐騎機率越高。輸贏都有 50% 機率撿到拉霸幣。「試打」只打 15 秒看看 boss，不算次數、不給戰利品。")
+            Text("成功可能拿到新服裝（不會重複）或零食，另外還會抽一次坐騎；失敗沒有戰利品，但挑戰次數照算，次數越多坐騎機率越高。騎著坐騎出發，冒險時間會縮短。輸贏都有 50% 機率撿到拉霸幣。「試打」只打 15 秒看看 boss，不算次數、不給戰利品。")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)   // 一定要整段換行顯示，不要被截成「…」
@@ -372,6 +370,15 @@ struct StatusView: View {
             .help("成功後先抽新服裝或零食，抽到新服裝再從還沒拿到的服裝裡抽一件，不會重複")
     }
 
+    // 建議戰力和要花的時間；騎著坐騎的話顯示縮短後的時間。
+    private func timeLine(_ dungeon: Dungeon) -> some View {
+        let mount = stable.riding
+        let minutes = (dungeon.minutes * (1 - (mount?.timeCut ?? 0))).formatted(.number.precision(.fractionLength(0...1)))
+        let time = Text("建議戰力 \(dungeon.recommendedPower)・\(minutes) 分鐘").foregroundColor(.secondary)
+        let cut = mount.map { Text("（\($0.name) \($0.timeCutText)）").foregroundColor(.green) }
+        return (cut.map { time + $0 } ?? time).font(.callout)
+    }
+
     // 坐騎：挑戰過幾次、下一次打贏的機率；收服了就顯示名字。
     private func mountLine(_ dungeon: Dungeon) -> some View {
         let tries = stable.attempts(dungeon)
@@ -408,6 +415,7 @@ struct StatusView: View {
                     .scaledToFit()
                     .foregroundStyle(Color.gray.opacity(0.4))
                 Text(owned ? mount.name : "???").font(.caption2).lineLimit(1).minimumScaleFactor(0.7)
+                Text("時間 \(mount.timeCutText)").font(.caption2).foregroundStyle(owned ? Color.green : .secondary)
             }
             .padding(4)
             .frame(maxWidth: .infinity)
@@ -415,7 +423,7 @@ struct StatusView: View {
         }
         .buttonStyle(.plain)
         .disabled(!owned)
-        .help(owned ? (riding ? "點一下下來" : "點一下騎上去") : "在\(Dungeon.find(mount.id)?.name ?? "")打贏有機會收服")
+        .help(owned ? (riding ? "點一下下來" : "點一下騎上去") + "。騎著出發，地下城時間 \(mount.timeCutText)" : "在\(Dungeon.find(mount.id)?.name ?? "")打贏有機會收服")
     }
 
     private var bagTab: some View {
